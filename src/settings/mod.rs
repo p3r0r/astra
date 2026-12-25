@@ -18,8 +18,6 @@ pub const FILE: &str = "settings.json";
 const MAX_SLEEP_MINUTES: u32 = 24 * 60;
 /// Ползунок «Фоновых вкладок в памяти»: 1–30 и «без ограничения» (0).
 const MAX_LIVE_TABS: u32 = 30;
-/// Сколько доменов можно увести напрямую мимо прокси.
-const MAX_BYPASS: usize = 200;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -66,27 +64,15 @@ pub struct Settings {
     /// Подсказки поисковой системы в адресной строке: набранное уходит в неё
     /// ещё до Enter (см. `suggest`, PRIVACY.md).
     pub search_suggest: bool,
-    /// Помощник отправляет вопросы модели через посредника (см. `agent`, PRIVACY.md).
+    /// Помощник спрашивает свою модель ИИ (см. `agent`).
     pub helper_ai: bool,
-    /// Прокси включён — кнопка на панели (см. `net`).
-    pub proxy_on: bool,
-    /// Через что прокси: встроенный WARP или свой («Настройки → Прокси»).
-    #[serde(deserialize_with = "identity::lenient")]
-    pub proxy_mode: crate::net::Mode,
-    /// Адрес своего прокси: `socks5://host:port` или `http://host:port`.
-    pub proxy_custom: String,
-    /// Домены, которые идут напрямую, мимо WARP/своего прокси. `yandex.ru`
-    /// покрывает и поддомены (`www.yandex.ru`); DNS у них — системный.
-    pub proxy_bypass: Vec<String>,
-    /// IPv6 внутри туннеля WARP. Выключен: WARP у многих теряет IPv6, и сайты висят.
-    pub warp_ipv6: bool,
-    /// Прежний «прокси только для ИИ»: читается, чтобы перенести адрес в `proxy`,
-    /// и больше не записывается.
-    #[serde(skip_serializing)]
-    ai_proxy: String,
-    /// Был прокси для ИИ: сказать, что его заменила кнопка WARP, и записать настройки.
-    #[serde(skip)]
-    pub moved_ai_proxy: bool,
+    /// База OpenAI-совместимого API для помощника: `https://api.openai.com/v1`
+    /// или свой сервер. Пусто — помощник не спрашивает ИИ.
+    pub ai_api_base: String,
+    /// Ключ API (шлётся как `Authorization: Bearer …`).
+    pub ai_api_key: String,
+    /// Имя модели, например `gpt-4o-mini`.
+    pub ai_model: String,
     /// Закрытая панель ИИ при следующем открытии начинает новый разговор,
     /// а не показывает прежний (см. `App::ai_step`).
     pub ai_new_chat: bool,
@@ -99,9 +85,9 @@ pub struct Settings {
     /// Новая пустая вкладка закрывает прежние пустые вкладки окна (см. `App::new_tab`):
     /// сколько ни жми Ctrl+T, пустая вкладка одна.
     pub newtab_single: bool,
-    /// Открывать вкладки прошлого запуска. Выключено — Axiom, запущенный человеком,
-    /// начинает с новой вкладки (закреплённые остаются). Перезапуск самим Axiom
-    /// (обновление, WARP, сбой движка) и запуск после вылета вкладки возвращают всегда.
+    /// Открывать вкладки прошлого запуска. Выключено — Astra, запущенный человеком,
+    /// начинает с новой вкладки (закреплённые остаются). Перезапуск самим Astra
+    /// и запуск после вылета вкладки возвращают всегда.
     pub restore_tabs: bool,
     /// Окно при запуске — развёрнутым на весь экран, как бы его ни закрыли.
     /// Самый первый запуск (сессии ещё нет) открывает развёрнутое окно и без этого.
@@ -124,12 +110,6 @@ pub struct Settings {
     pub onboarded: bool,
     /// Принудительно затемнять сайты без своей тёмной темы (WebView2, после перезапуска).
     pub force_dark: bool,
-    /// Узнавать у GitHub о новых версиях (раз в несколько часов).
-    pub check_updates: bool,
-    /// Следить и за бета-версиями (каждый коммит в main, до выпуска версии).
-    /// `None` — ещё не решали: бета-версия при первом запуске включает их сама,
-    /// и копия остаётся в этом канале, даже если потом поставят обычный выпуск.
-    pub beta: Option<bool>,
     /// Linux: обходы WebKitGTK для NVIDIA (мигание, окно закрывается само).
     /// Применяются при запуске, см. `system::gpu`.
     pub gpu: crate::system::gpu::Gpu,
@@ -141,10 +121,6 @@ pub struct Settings {
     pub translate: crate::translate::Prefs,
     /// Убирать метки слежки (`utm_*`, `fbclid`, `gclid`…) из открываемых адресов.
     pub strip_tracking: bool,
-    /// Отправлять разработчику отчёт, если Axiom вылетит (см. `reports`).
-    pub crash_reports: bool,
-    /// Раз в час отмечаться на сервере статистики (см. `stats`, PRIVACY.md).
-    pub usage_stats: bool,
     /// Блокировать рекламу во вкладках (см. `adblock`).
     pub adblock: bool,
     /// Раз в несколько дней скачивать свежие списки фильтров рекламы (PRIVACY.md).
@@ -173,13 +149,9 @@ impl Default for Settings {
             double_search: true,
             search_suggest: true,
             helper_ai: true,
-            proxy_on: false,
-            proxy_mode: crate::net::Mode::Warp,
-            proxy_custom: String::new(),
-            proxy_bypass: Vec::new(),
-            warp_ipv6: false,
-            ai_proxy: String::new(),
-            moved_ai_proxy: false,
+            ai_api_base: String::new(),
+            ai_api_key: String::new(),
+            ai_model: String::new(),
             ai_new_chat: true,
             ai_google_header: false,
             newtab_frequent: true,
@@ -193,14 +165,10 @@ impl Default for Settings {
             colors: ThemeColors::default(),
             onboarded: false,
             force_dark: false,
-            check_updates: true,
-            beta: None,
             gpu: crate::system::gpu::Gpu::Auto,
             ui_cpu: false,
             translate: crate::translate::Prefs::default(),
             strip_tracking: true,
-            crash_reports: true,
-            usage_stats: true,
             adblock: true,
             adblock_updates: true,
             adblock_sites: Vec::new(),
@@ -223,43 +191,8 @@ impl Settings {
         storage::write_json(&paths.root.join(FILE), self)
     }
 
-    /// Выбор прокси для `net`.
-    pub fn proxy_choice(&self) -> crate::net::Choice {
-        crate::net::Choice {
-            mode: self.proxy_mode,
-            custom: self.proxy_custom.clone(),
-            ipv6: self.warp_ipv6,
-            bypass: self.proxy_bypass.clone(),
-        }
-    }
-
-    /// Применяет присланные интерфейсом значения. Адрес прокси проверяется отдельно.
+    /// Применяет присланные интерфейсом значения. Адрес API проверяется отдельно.
     pub fn apply(&mut self, incoming: SettingsIn) {
-        // Прокси: интерфейс без этих полей их не шлёт — тогда не трогаем.
-        // Адрес своего прокси приложение уже проверило.
-        if let Some(mode) = incoming.proxy_mode {
-            if mode != self.proxy_mode && mode == crate::net::Mode::Warp {
-                self.proxy_on = false;
-            }
-            self.proxy_mode = mode;
-        }
-        if let Some(custom) = incoming.proxy_custom {
-            let custom = custom.trim().to_string();
-            // Вписали новый адрес своего прокси — его затем и вписали: включаем.
-            if self.proxy_mode == crate::net::Mode::Custom
-                && !custom.is_empty()
-                && custom != self.proxy_custom
-            {
-                self.proxy_on = true;
-            }
-            self.proxy_custom = custom;
-        }
-        if let Some(list) = incoming.proxy_bypass {
-            self.proxy_bypass = clean_bypass(&list);
-        }
-        if let Some(on) = incoming.warp_ipv6 {
-            self.warp_ipv6 = on;
-        }
         self.appearance = incoming.appearance;
         self.search_engine = incoming.search_engine;
         self.search_custom = incoming.search_custom.trim().to_string();
@@ -273,16 +206,9 @@ impl Settings {
         }
         self.onboarded |= incoming.onboarded;
         self.force_dark = incoming.force_dark;
-        self.check_updates = incoming.check_updates;
         // Интерфейс без этого переключателя поле не шлёт — тогда не трогаем.
         if let Some(on) = incoming.strip_tracking {
             self.strip_tracking = on;
-        }
-        if let Some(on) = incoming.crash_reports {
-            self.crash_reports = on;
-        }
-        if let Some(on) = incoming.usage_stats {
-            self.usage_stats = on;
         }
         if let Some(on) = incoming.adblock {
             self.adblock = on;
@@ -295,6 +221,15 @@ impl Settings {
         }
         if let Some(on) = incoming.helper_ai {
             self.helper_ai = on;
+        }
+        if let Some(base) = incoming.ai_api_base {
+            self.ai_api_base = base.trim().to_string();
+        }
+        if let Some(key) = incoming.ai_api_key {
+            self.ai_api_key = key.trim().to_string();
+        }
+        if let Some(model) = incoming.ai_model {
+            self.ai_model = model.trim().to_string();
         }
         if let Some(on) = incoming.ai_new_chat {
             self.ai_new_chat = on;
@@ -313,10 +248,6 @@ impl Settings {
         }
         if let Some(on) = incoming.start_maximized {
             self.start_maximized = on;
-        }
-        // Переключатель есть не у всех: у кого его нет, приходит null.
-        if let Some(on) = incoming.beta {
-            self.beta = Some(on);
         }
         if let Some(gpu) = incoming.gpu {
             self.gpu = gpu;
@@ -376,15 +307,6 @@ impl Settings {
         }
     }
 
-    /// Следить ли за бета-версиями. Первый запуск бета-версии
-    /// включает их сам; выключенные вручную так и остаются выключенными.
-    pub fn beta_channel(&mut self, beta_build: bool) -> bool {
-        if self.beta.is_none() && beta_build {
-            self.beta = Some(true);
-        }
-        self.beta == Some(true)
-    }
-
     /// Куда уходит поиск из адресной строки.
     pub fn search(&self) -> Search<'_> {
         Search {
@@ -413,7 +335,6 @@ impl Settings {
         self.sleep_minutes = self.sleep_minutes.min(MAX_SLEEP_MINUTES);
         self.live_tabs = self.live_tabs.min(MAX_LIVE_TABS);
         self.no_sleep_sites = sleep::clean_sites(&self.no_sleep_sites);
-        self.proxy_bypass = clean_bypass(&self.proxy_bypass);
         self.adblock_sites = sleep::clean_sites(&self.adblock_sites);
         self.translate = self.translate.sanitized();
         // Папка загрузок — только полный путь; остальное — системная «Загрузки».
@@ -421,12 +342,6 @@ impl Settings {
             self.download_dir.clear();
         }
         self.fix_identity();
-        // Прокси только для ИИ больше нет — его заменил WARP по кнопке. Сказать
-        // об этом один раз; поле больше не записывается.
-        self.moved_ai_proxy = !std::mem::take(&mut self.ai_proxy).trim().is_empty();
-        if crate::net::address::parse(&self.proxy_custom).is_err() {
-            self.proxy_custom.clear();
-        }
         if crate::ipc::parse_hex(&self.colors.window).is_none()
             || crate::ipc::parse_hex(&self.colors.page).is_none()
         {
@@ -434,47 +349,6 @@ impl Settings {
         }
         self
     }
-}
-
-/// Домены для прямого маршрута: нижний регистр, без схемы/пути/порта,
-/// без `*.`; `yandex.ru` покрывает поддомены. Битые и IP-адреса отбрасываем.
-pub fn clean_bypass(list: &[String]) -> Vec<String> {
-    let mut out = Vec::new();
-    for raw in list {
-        let mut text = raw.trim();
-        if text.is_empty() {
-            continue;
-        }
-        if let Some(rest) = text.strip_prefix("*.") {
-            text = rest;
-        }
-        let with_scheme = if text.contains("://") {
-            text.to_owned()
-        } else {
-            format!("https://{text}")
-        };
-        let Ok(url) = url::Url::parse(&with_scheme) else {
-            continue;
-        };
-        let Some(host) = url.host_str() else {
-            continue;
-        };
-        let host = host.trim_end_matches('.').to_ascii_lowercase();
-        if host.is_empty()
-            || host.len() > 253
-            || host.parse::<std::net::IpAddr>().is_ok()
-            || (!host.contains('.') && host != "localhost")
-        {
-            continue;
-        }
-        if !out.contains(&host) {
-            out.push(host);
-            if out.len() >= MAX_BYPASS {
-                break;
-            }
-        }
-    }
-    out
 }
 
 #[cfg(test)]
@@ -485,7 +359,6 @@ mod tests {
         serde_json::from_value(serde_json::json!({
             "appearance": {},
             "double_search": true,
-            "proxy": "",
             "sleep_minutes": 5,
             "live_tabs": 3,
             "search_engine": engine,
@@ -534,7 +407,7 @@ mod tests {
     fn applies_identity() -> serde_json::Result<()> {
         let with = |extra: serde_json::Value| -> serde_json::Result<SettingsIn> {
             let mut v = serde_json::json!({
-                "appearance": {}, "double_search": true, "proxy": "",
+                "appearance": {}, "double_search": true,
                 "sleep_minutes": 5, "live_tabs": 3,
             });
             if let (Some(v), Some(extra)) = (v.as_object_mut(), extra.as_object()) {
@@ -589,7 +462,7 @@ mod tests {
     fn sanitises_sleep_settings() -> serde_json::Result<()> {
         let with = |extra: serde_json::Value| -> serde_json::Result<SettingsIn> {
             let mut v = serde_json::json!({
-                "appearance": {}, "double_search": true, "proxy": "",
+                "appearance": {}, "double_search": true,
                 "sleep_minutes": 5, "live_tabs": 3,
             });
             if let (Some(v), Some(extra)) = (v.as_object_mut(), extra.as_object()) {
@@ -727,52 +600,12 @@ mod tests {
     }
 
     #[test]
-    fn ai_proxy_gives_way_to_warp() -> serde_json::Result<()> {
-        let file = r#"{"ai_proxy":"socks5://127.0.0.1:1080","proxy":"http://a:1","proxy_on":true}"#;
-        let s = serde_json::from_str::<Settings>(file)?.sanitized();
-        // Сказать один раз, что прокси для ИИ заменила кнопка WARP.
-        assert!(s.moved_ai_proxy);
-        // «Включён» относится к WARP и остаётся как было.
-        assert!(s.proxy_on);
-        // Ни прежнее поле, ни адрес из беты больше не записываются.
-        let saved = serde_json::to_value(&s)?;
-        assert!(saved.get("ai_proxy").is_none());
-        assert!(saved.get("proxy").is_none());
-        assert!(saved.get("moved_ai_proxy").is_none());
-        let plain = serde_json::from_str::<Settings>(r#"{"ai_proxy":""}"#)?.sanitized();
-        assert!(!plain.moved_ai_proxy && !plain.proxy_on);
-        Ok(())
-    }
-
-    #[test]
-    fn bypass_cleans_and_normalizes() {
-        let list = vec![
-            " Yandex.RU ".into(),
-            "https://vk.com/path".into(),
-            "*.gosuslugi.ru".into(),
-            "127.0.0.1".into(),
-            "bad host".into(),
-        ];
-        assert_eq!(
-            clean_bypass(&list),
-            vec!["yandex.ru", "vk.com", "gosuslugi.ru"]
-        );
-    }
-
-    #[test]
-    fn proxy_choice() -> serde_json::Result<()> {
-        use crate::net::Mode;
-        // Непонятный режим — WARP, а не потеря всех настроек; негодный адрес — забыт.
-        let file = r#"{"proxy_mode":"tor","proxy_custom":"ftp://x:1","sleep_minutes":30}"#;
-        let s = serde_json::from_str::<Settings>(file)?.sanitized();
-        assert_eq!(s.proxy_mode, Mode::Warp);
-        assert!(s.proxy_custom.is_empty());
-        assert_eq!(s.sleep_minutes, 30);
-        assert!(!s.warp_ipv6);
-
+    fn ai_api_settings_apply() -> serde_json::Result<()> {
+        assert!(Settings::default().ai_api_base.is_empty());
         let with = |extra: serde_json::Value| -> serde_json::Result<SettingsIn> {
             let mut v = serde_json::json!({
-                "appearance": {}, "double_search": true, "sleep_minutes": 5, "live_tabs": 3,
+                "appearance": {}, "double_search": true,
+                "sleep_minutes": 5, "live_tabs": 3,
             });
             if let (Some(v), Some(extra)) = (v.as_object_mut(), extra.as_object()) {
                 v.extend(extra.clone());
@@ -781,29 +614,17 @@ mod tests {
         };
         let mut s = Settings::default();
         s.apply(with(serde_json::json!({
-            "proxy_mode": "custom", "proxy_custom": " socks5://127.0.0.1:18080 "
+            "ai_api_base": " https://api.openai.com/v1 ",
+            "ai_api_key": " sk-test ",
+            "ai_model": " gpt-4o-mini ",
         }))?);
-        assert_eq!(s.proxy_mode, Mode::Custom);
-        assert_eq!(s.proxy_custom, "socks5://127.0.0.1:18080");
-        // Вписали адрес — его затем и вписали: включён.
-        assert!(s.proxy_on);
-        // Старый интерфейс без полей прокси их не трогает.
-        s.proxy_on = false;
+        assert_eq!(s.ai_api_base, "https://api.openai.com/v1");
+        assert_eq!(s.ai_api_key, "sk-test");
+        assert_eq!(s.ai_model, "gpt-4o-mini");
+        // Интерфейс без полей их не трогает.
         s.apply(with(serde_json::json!({}))?);
-        assert_eq!(s.proxy_mode, Mode::Custom);
-        assert!(!s.proxy_on);
-        s.proxy_on = true;
-        s.apply(with(
-            serde_json::json!({ "proxy_mode": "warp", "warp_ipv6": true }),
-        )?);
-        assert_eq!(s.proxy_mode, Mode::Warp);
-        assert!(s.warp_ipv6);
-        assert!(!s.proxy_on);
-        assert_eq!(
-            s.proxy_choice().custom,
-            "socks5://127.0.0.1:18080",
-            "адрес своего прокси хранится и при WARP"
-        );
+        assert_eq!(s.ai_api_base, "https://api.openai.com/v1");
+        assert_eq!(s.ai_model, "gpt-4o-mini");
         Ok(())
     }
 }

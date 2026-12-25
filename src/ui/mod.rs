@@ -116,21 +116,6 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../../ui/downloads.js"),
     },
     Asset {
-        path: "/update.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/update.js"),
-    },
-    Asset {
-        path: "/answers.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/answers.js"),
-    },
-    Asset {
-        path: "/betainvite.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/betainvite.js"),
-    },
-    Asset {
         path: "/translate.js",
         mime: "text/javascript; charset=utf-8",
         bytes: include_bytes!("../../ui/translate.js"),
@@ -184,11 +169,6 @@ const ASSETS: &[Asset] = &[
         path: "/adblock.js",
         mime: "text/javascript; charset=utf-8",
         bytes: include_bytes!("../../ui/adblock.js"),
-    },
-    Asset {
-        path: "/warp.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/warp.js"),
     },
     Asset {
         path: "/barfit.js",

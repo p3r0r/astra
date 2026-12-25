@@ -1,7 +1,7 @@
 //! Установленная копия не отстаёт от более новой сборки (Windows).
 //!
 //! Ссылки из других программ Windows открывает установленной копией
-//! (`%LOCALAPPDATA%\Programs\Axiom\axiom.exe`), а обновление на месте меняет
+//! (`%LOCALAPPDATA%\Programs\Astra\axiom.exe`), а обновление на месте меняет
 //! только запущенный exe. Если пользователь работает в другой копии (собранной
 //! из исходников, скачанной заново), установленная тихо устаревает, и когда
 //! браузер закрыт, ссылку открывает старая версия. Поэтому более новая сборка
@@ -11,12 +11,12 @@ use std::{
     fs,
     path::{Path, PathBuf},
     thread,
+    time::Duration,
 };
 
 use anyhow::{Context, Result, anyhow};
 
-use super::{same_file, windows};
-use crate::update::{self, Version};
+use super::{same_file, version::Version, windows};
 
 /// Проверяет и при необходимости обновляет установленную копию в фоновом потоке.
 pub fn spawn() {
@@ -76,10 +76,9 @@ fn target() -> Option<Target> {
     target
 }
 
-/// Ставит копию `from` на место `to`. Сначала копия рядом под временным именем
-/// (недокопированный файл уберёт `update::cleanup` установленной копии), затем
-/// переименование: на месте `to` всегда целый exe. Запущенный exe заменить нельзя,
-/// но можно переименовать — как при обновлении, он уезжает в `.old`.
+/// Ставит копию `from` на место `to`. Сначала копия рядом под временным именем,
+/// затем переименование: на месте `to` всегда целый exe. Запущенный exe заменить
+/// нельзя, но можно переименовать — как при обновлении, он уезжает в `.old`.
 fn replace(from: &Path, to: &Path) -> Result<()> {
     let dir = to
         .parent()
@@ -94,21 +93,43 @@ fn replace(from: &Path, to: &Path) -> Result<()> {
         return Ok(());
     }
     // Установленная копия сейчас запущена (или антивирус ещё держит свежий файл).
-    let old = update::old_path(to);
+    let old = old_path(to);
     let _ = fs::remove_file(&old);
-    if let Err(err) = update::rename_retry(to, &old) {
+    if let Err(err) = rename_retry(to, &old) {
         let _ = fs::remove_file(&part);
         return Err(err).context("не удалось освободить место для новой версии");
     }
-    if let Err(err) = update::rename_retry(&part, to) {
+    if let Err(err) = rename_retry(&part, to) {
         let _ = fs::rename(&old, to);
         let _ = fs::remove_file(&part);
         return Err(err).context("не удалось поставить новую версию");
     }
-    // Не выйдет, пока старая копия работает: тогда `.old` уберёт `update::cleanup`
-    // установленной копии, когда та уже в новой версии проработает 10 минут.
     let _ = fs::remove_file(&old);
     Ok(())
+}
+
+/// Старый exe на время, пока он ещё работает.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn old_path(exe: &Path) -> PathBuf {
+    let mut name = exe.file_name().unwrap_or_default().to_os_string();
+    name.push(".old");
+    exe.with_file_name(name)
+}
+
+/// Антивирус может ненадолго держать свежий файл — пробуем несколько раз.
+#[cfg(windows)]
+fn rename_retry(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut tries = 0;
+    loop {
+        match std::fs::rename(from, to) {
+            Ok(()) => return Ok(()),
+            Err(_) if tries < 20 => {
+                tries += 1;
+                thread::sleep(Duration::from_millis(150));
+            }
+            Err(err) => return Err(err),
+        }
+    }
 }
 
 /// Версия exe из ресурса VERSIONINFO (его встраивает build.rs с версией пакета

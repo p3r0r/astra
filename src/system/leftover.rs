@@ -1,15 +1,15 @@
 //! Движок WebView2 прошлого запуска, который не закрылся (#67).
 //!
 //! Папку данных профиля WebView2 держит один браузерный процесс `msedgewebview2.exe`.
-//! Если Axiom закрылся (обновление, перезапуск, вылет движка), а его движок ещё жив,
-//! новый Axiom к нему не подключится, когда аргументы движка у них разные (прокси
+//! Если Astra закрылся (обновление, перезапуск, вылет движка), а его движок ещё жив,
+//! новый Astra к нему не подключится, когда аргументы движка у них разные (прокси
 //! WARP, тёмные сайты, новая версия — в 0.8.1, например, поменялся список выключенных
 //! возможностей). WebView2 тогда отвечает 0x8007139F — ERROR_INVALID_STATE, «Группа
 //! или ресурс не находятся в нужном состоянии» (бывает и с текстом «Класс не
 //! зарегистрирован»), — и окно не открывается. В отчётах такой движок жил от секунд
-//! до нескольких минут: люди запускали Axiom раз за разом и видели ту же ошибку.
+//! до нескольких минут: люди запускали Astra раз за разом и видели ту же ошибку.
 //!
-//! Такой движок ничей: профиль Axiom занимает один процесс (`instance`), и этот
+//! Такой движок ничей: профиль Astra занимает один процесс (`instance`), и этот
 //! процесс — мы. Поэтому процессы `msedgewebview2.exe`, которые работают с папкой
 //! данных внутри нашего профиля и не запущены нами, закрываем.
 
@@ -185,19 +185,19 @@ mod tests {
 
     use super::*;
 
-    const ROOT: &str = r"C:\Users\Ann\AppData\Local\Axiom\data";
+    const ROOT: &str = r"C:\Users\Ann\AppData\Local\Astra\data";
 
     #[test]
     fn finds_the_folder_with_and_without_quotes() {
-        let quoted = r#""C:\Program Files (x86)\Microsoft\EdgeWebView\Application\158.0\msedgewebview2.exe" --embedded-browser-webview=1 --webview-exe-name=axiom.exe --user-data-dir="C:\Users\Ann\AppData\Local\Axiom\data\webview\EBWebView" --noerrdialogs"#;
+        let quoted = r#""C:\Program Files (x86)\Microsoft\EdgeWebView\Application\158.0\msedgewebview2.exe" --embedded-browser-webview=1 --webview-exe-name=axiom.exe --user-data-dir="C:\Users\Ann\AppData\Local\Astra\data\webview\EBWebView" --noerrdialogs"#;
         assert_eq!(
             user_data_dir(quoted).as_deref(),
-            Some(r"c:\users\ann\appdata\local\axiom\data\webview\ebwebview")
+            Some(r"c:\users\ann\appdata\local\astra\data\webview\ebwebview")
         );
-        let bare = r"msedgewebview2.exe --type=renderer --user-data-dir=C:/Users/Ann/AppData/Local/Axiom/data/ai-1/EBWebView/ --lang=ru";
+        let bare = r"msedgewebview2.exe --type=renderer --user-data-dir=C:/Users/Ann/AppData/Local/Astra/data/ai-1/EBWebView/ --lang=ru";
         assert_eq!(
             user_data_dir(bare).as_deref(),
-            Some(r"c:\users\ann\appdata\local\axiom\data\ai-1\ebwebview")
+            Some(r"c:\users\ann\appdata\local\astra\data\ai-1\ebwebview")
         );
         assert_eq!(user_data_dir("msedgewebview2.exe --type=gpu-process"), None);
     }
@@ -206,13 +206,13 @@ mod tests {
     fn only_engines_of_our_profile() {
         let root = Path::new(ROOT);
         let ours =
-            r#"x.exe --user-data-dir="C:\USERS\ANN\APPDATA\LOCAL\AXIOM\DATA\webview\EBWebView""#;
+            r#"x.exe --user-data-dir="C:\USERS\ANN\APPDATA\LOCAL\ASTRA\DATA\webview\EBWebView""#;
         assert!(inside(ours, root));
         // Другая программа на WebView2 и соседний профиль с похожим именем — не наши.
         let other = r#"x.exe --user-data-dir="C:\Users\Ann\AppData\Local\Teams\EBWebView""#;
         assert!(!inside(other, root));
         let twin =
-            r#"x.exe --user-data-dir="C:\Users\Ann\AppData\Local\Axiom\data2\webview\EBWebView""#;
+            r#"x.exe --user-data-dir="C:\Users\Ann\AppData\Local\Astra\data2\webview\EBWebView""#;
         assert!(!inside(twin, root));
         assert!(!inside("x.exe --no-sandbox", root));
         assert!(inside(ours, Path::new(&format!("{ROOT}\\"))));

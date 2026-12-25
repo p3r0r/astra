@@ -482,7 +482,7 @@ fn curl() -> Command {
         "40",
     ])
     .arg("--user-agent")
-    .arg(concat!("Axiom/", env!("CARGO_PKG_VERSION")))
+    .arg(concat!("Astra/", env!("CARGO_PKG_VERSION")))
     .stdin(Stdio::piped())
     .stdout(Stdio::piped())
     .stderr(Stdio::piped());

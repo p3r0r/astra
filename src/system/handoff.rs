@@ -1,11 +1,11 @@
 //! Профиль не достаётся старой сборке.
 //!
-//! На одной машине бывает несколько копий Axiom: установленная (её Windows
+//! На одной машине бывает несколько копий Astra: установленная (её Windows
 //! запускает по ссылкам из других программ), собранная из исходников, скачанная.
 //! Старая копия не знает новых полей профиля и, сохраняя его, потеряла бы их.
 //! Поэтому в профиле записано, какая версия открывала его последней и откуда;
 //! более старая сборка отдаёт адреса ей и выходит, ничего не трогая. Запускаем
-//! по записи только Axiom из папки установки или из нашей же папки (см. `next`).
+//! по записи только Astra из папки установки или из нашей же папки (см. `next`).
 
 use std::{
     path::{Path, PathBuf},
@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use super::same_file;
 use crate::{
     storage::{Paths, read_json, write_json},
-    update::Version,
+    system::version::Version,
 };
 
 const FILE: &str = "last-run.json";
@@ -50,7 +50,7 @@ pub fn to_newer(paths: &Paths, urls: &[String]) -> bool {
             // Запись подсунули, или exe перенесли: работаем сами,
             // а свою запись `record` сделает при запуске.
             eprintln!(
-                "{FILE}: {} — не Axiom из его папки, запись удалена",
+                "{FILE}: {} — не Astra из его папки, запись удалена",
                 last.exe.display()
             );
             let _ = std::fs::remove_file(&file);
@@ -74,7 +74,7 @@ enum Next {
     Run(PathBuf),
     /// Запись о нас же или о старой версии, или её exe уже нет — работаем сами.
     Stay,
-    /// Версия новее, но exe лежит не там, где Axiom, или не похож на него.
+    /// Версия новее, но exe лежит не там, где Astra, или не похож на него.
     Distrust,
 }
 
@@ -85,7 +85,7 @@ fn homes(me: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = me.parent().map(Path::to_path_buf).into_iter().collect();
     #[cfg(windows)]
     dirs.extend(super::install_path().and_then(|p| p.parent().map(Path::to_path_buf)));
-    // Сюда Axiom кладут пакеты .deb и pacman.
+    // Сюда Astra кладут пакеты .deb и pacman.
     #[cfg(not(windows))]
     dirs.push(PathBuf::from("/usr/bin"));
     dirs
@@ -93,7 +93,7 @@ fn homes(me: &Path) -> Vec<PathBuf> {
 
 /// Решение по записи. Запись в профиле может подменить любой, кто пишет в его
 /// папку (портативный профиль на общем диске, синхронизация, чужая программа),
-/// поэтому exe из неё запускаем, только если это обычный файл с именем Axiom
+/// поэтому exe из неё запускаем, только если это обычный файл с именем Astra
 /// в одной из папок `homes`.
 fn next(last: &LastRun, current: Version, me: &Path, homes: &[PathBuf]) -> Next {
     let Some(version) = Version::parse(&last.version) else {
@@ -120,11 +120,18 @@ fn next(last: &LastRun, current: Version, me: &Path, homes: &[PathBuf]) -> Next 
     }
 }
 
-/// Имена, под которыми лежит Axiom: `axiom.exe` (установка, сборка), файл со
+/// Имена, под которыми лежит Astra: `axiom.exe` (установка, сборка), файл со
 /// страницы релиза и пакет на Linux. Браузер, сохраняя файл второй раз,
 /// добавляет к имени « (1)».
 fn expected_name(exe: &Path) -> bool {
-    const NAMES: &[&str] = &["axiom", "axiom-windows-x64", "axiom-browser"];
+    const NAMES: &[&str] = &[
+        "axiom",
+        "axiom-windows-x64",
+        "axiom-browser",
+        "astra",
+        "astra-windows-x64",
+        "astra-browser",
+    ];
     let suffix = if cfg!(windows) { ".exe" } else { "" };
     let Some(name) = exe.file_name().and_then(|n| n.to_str()) else {
         return false;
@@ -141,9 +148,9 @@ fn expected_name(exe: &Path) -> bool {
 }
 
 /// Отмечает в профиле, что его открыла эта версия. Возвращает версию,
-/// которая открывала профиль до неё, если та старее: Axiom обновился.
+/// которая открывала профиль до неё, если та старее: Astra обновился.
 pub fn record(paths: &Paths) -> Option<Version> {
-    // Такая сборка версию профиля не переписывает: иначе установленный Axiom счёл бы
+    // Такая сборка версию профиля не переписывает: иначе установленный Astra счёл бы
     // её «более новой» (или старой) и отдавал бы ей ссылки.
     if std::env::var_os(NO_HANDOFF).is_some() {
         return None;
@@ -260,9 +267,9 @@ mod tests {
     fn runs_only_axiom_from_its_folders() {
         let d = Dirs::new("handoff-trust");
         // Файл со страницы релиза, скачанный второй раз.
-        let release = d.file(&d.home, &exe("Axiom-windows-x64 (2)"));
+        let release = d.file(&d.home, &exe("Astra-windows-x64 (2)"));
         assert_eq!(d.next("0.4.1", &release, "0.4.0"), Next::Run(release));
-        // Чужая программа рядом с нами, Axiom где-то ещё и похожие имена.
+        // Чужая программа рядом с нами, Astra где-то ещё и похожие имена.
         let setup = d.file(&d.home, &exe("setup"));
         let away = d.file(&d.away, &exe("axiom"));
         let lookalike = d.file(&d.home, &exe("axiom (x)"));
@@ -280,7 +287,7 @@ mod tests {
     fn axiom_file_names() {
         for name in [
             "axiom",
-            "Axiom",
+            "Astra",
             "AXIOM-windows-x64",
             "axiom-browser",
             "axiom (1)",

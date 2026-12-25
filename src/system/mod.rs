@@ -4,10 +4,11 @@
 //! администратора не нужны. Сделать браузер основным Windows разрешает только
 //! пользователю, поэтому открываем нужную страницу параметров.
 //!
-//! Linux: Axiom ставится пакетом (.deb, pacman), а основным браузером
+//! Linux: Astra ставится пакетом (.deb, pacman), а основным браузером
 //! становится через `xdg-settings`.
 
 pub mod clipboard;
+pub mod curl;
 pub mod dialog;
 pub mod gpu;
 pub mod handoff;
@@ -19,13 +20,11 @@ pub mod memory;
 pub mod mixer;
 #[cfg(windows)]
 mod refresh;
+pub mod version;
 #[cfg(windows)]
 pub mod webview2;
 #[cfg(windows)]
 mod windows;
-
-#[cfg(windows)]
-pub use windows::strip_web_mark;
 
 use std::path::PathBuf;
 
@@ -33,8 +32,8 @@ use serde::Serialize;
 
 /// Этот процесс стал главным окном профиля: отмечаем версию в профиле
 /// и в фоне подтягиваем устаревшую установленную копию (Windows).
-/// Возвращает прежнюю версию, если Axiom с неё обновился.
-pub fn started(paths: &crate::storage::Paths) -> Option<crate::update::Version> {
+/// Возвращает прежнюю версию, если Astra с неё обновился.
+pub fn started(paths: &crate::storage::Paths) -> Option<crate::system::version::Version> {
     let before = handoff::record(paths);
     #[cfg(windows)]
     refresh::spawn();
@@ -63,21 +62,15 @@ pub fn status() -> Status {
         default_browser: is_default_browser(),
         browsers: crate::storage::import::detect(),
         can_install: cfg!(windows),
-        version: crate::update::current_string(),
+        version: crate::system::version::current_string(),
         agents: crate::tabs::identity::presets(),
     }
 }
 
-/// `%LOCALAPPDATA%\Programs\Axiom\axiom.exe`
+/// `E:\Astra\astra.exe`
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn install_path() -> Option<PathBuf> {
-    let base = directories::BaseDirs::new()?;
-    Some(
-        base.data_local_dir()
-            .join("Programs")
-            .join("Axiom")
-            .join("axiom.exe"),
-    )
+    Some(PathBuf::from(r"E:\Astra\astra.exe"))
 }
 
 #[cfg(windows)]
@@ -104,7 +97,7 @@ fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
 #[cfg(windows)]
 pub use self::windows::{install, is_default_browser, uninstall};
 
-/// Делает Axiom браузером по умолчанию. `Ok(true)` — готово сразу,
+/// Делает Astra браузером по умолчанию. `Ok(true)` — готово сразу,
 /// `Ok(false)` — открыты системные параметры, выбор за пользователем.
 #[cfg(windows)]
 pub fn make_default() -> anyhow::Result<bool> {
@@ -117,12 +110,12 @@ pub use self::linux::{is_default_browser, make_default};
 
 #[cfg(not(windows))]
 pub fn install() -> anyhow::Result<PathBuf> {
-    anyhow::bail!("на этой системе Axiom ставится через пакетный менеджер")
+    anyhow::bail!("на этой системе Astra ставится через пакетный менеджер")
 }
 
 #[cfg(not(windows))]
 pub fn uninstall() -> anyhow::Result<()> {
-    anyhow::bail!("на этой системе Axiom удаляется через пакетный менеджер")
+    anyhow::bail!("на этой системе Astra удаляется через пакетный менеджер")
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
@@ -132,5 +125,5 @@ pub fn is_default_browser() -> bool {
 
 #[cfg(not(any(windows, target_os = "linux")))]
 pub fn make_default() -> anyhow::Result<bool> {
-    anyhow::bail!("выберите Axiom браузером по умолчанию в настройках системы")
+    anyhow::bail!("выберите Astra браузером по умолчанию в настройках системы")
 }

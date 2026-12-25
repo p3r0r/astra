@@ -25,7 +25,7 @@
 //! GStreamer — NONE (`GST_PLUGIN_FEATURE_RANK`), и WebKit их не выбирает. Сайт видит,
 //! какие кодеки остались, и берёт их.
 //!
-//! Тяжёлый режим, с которым Axiom [`CRASH_LIMIT`] раз подряд закрылся аварийно,
+//! Тяжёлый режим, с которым Astra [`CRASH_LIMIT`] раз подряд закрылся аварийно,
 //! сам возвращается в «Авто» (см. [`guard`]).
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -101,7 +101,7 @@ fn plan(mode: Gpu, nvidia: bool, wayland: bool) -> Vec<(&'static str, &'static s
     vars
 }
 
-/// Режим для этого запуска: тяжёлый режим, с которым Axiom `crashes` раз подряд
+/// Режим для этого запуска: тяжёлый режим, с которым Astra `crashes` раз подряд
 /// закрылся аварийно, уступает «Авто».
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn guard(mode: Gpu, crashes: u32) -> Gpu {
@@ -134,7 +134,7 @@ static RESET: AtomicBool = AtomicBool::new(false);
 /// Текст всплывающей подсказки, если этот запуск сбросил тяжёлый режим (один раз).
 pub fn reset_notice() -> Option<&'static str> {
     RESET.swap(false, Ordering::Relaxed).then_some(
-        "Axiom несколько раз подряд закрылся аварийно, и отрисовка страниц вернулась \
+        "Astra несколько раз подряд закрылся аварийно, и отрисовка страниц вернулась \
          в «Авто». Сменить её можно в настройках: «Система» → «Отрисовка страниц»",
     )
 }
@@ -150,7 +150,7 @@ pub struct Start {
     line: String,
 }
 
-/// Ставит переменные для режима из настроек (или «Авто», если с ним Axiom `crashes`
+/// Ставит переменные для режима из настроек (или «Авто», если с ним Astra `crashes`
 /// раз подряд упал). Вызывается из `main` до GTK и до первых потоков: окружение в этот
 /// момент никто не читает.
 #[cfg(target_os = "linux")]
@@ -194,7 +194,7 @@ impl Start {
             return;
         }
         eprintln!(
-            "отрисовка: Axiom {CRASH_LIMIT} раза подряд закрылся аварийно в режиме {:?} — \
+            "отрисовка: Astra {CRASH_LIMIT} раза подряд закрылся аварийно в режиме {:?} — \
              режим сброшен в «Авто»",
             self.chosen
         );

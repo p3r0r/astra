@@ -46,7 +46,7 @@
 .tk-tip.on{opacity:1}
 .tk-tip b{color:var(--t1);font-weight:600;font-variant-numeric:tabular-nums}
 
-/* Оперативная память компьютера: Axiom, другие программы и свободное — одна полоса. */
+/* Оперативная память компьютера: Astra, другие программы и свободное — одна полоса. */
 .tk-meter{position:relative;display:flex;gap:2px;height:8px;margin-top:auto;border-radius:999px;background:var(--tk-track);overflow:hidden}
 .tk-meter i{height:100%;border-radius:999px;transition:width calc(600ms*var(--k)) var(--e)}
 .tk-meter .m-ax{width:var(--ax,0%);min-width:6px;background:var(--acc)}

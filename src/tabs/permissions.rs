@@ -143,7 +143,7 @@ pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>)
         let Some(perm) = perm_of(kind) else {
             return Ok(());
         };
-        // Помнит решения Axiom, а не профиль WebView2: иначе тот отвечал бы сам,
+        // Помнит решения Astra, а не профиль WebView2: иначе тот отвечал бы сам,
         // и в Настройках → Безопасность разрешение было бы не отменить.
         if let Ok(args3) = args.cast::<ICoreWebView2PermissionRequestedEventArgs3>() {
             // SAFETY: то же.
@@ -203,7 +203,7 @@ pub fn resolve(id: u64, allow: bool) {
     }
 }
 
-/// Что WebView2 запомнил сам, пока Axiom не отвечал на запросы (его собственное
+/// Что WebView2 запомнил сам, пока Astra не отвечал на запросы (его собственное
 /// окно «Разрешить / Блокировать»): переносим к себе и стираем у него, иначе
 /// такие сайты получали бы доступ без нас. `done` получает список решений.
 #[cfg(windows)]

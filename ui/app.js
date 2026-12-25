@@ -1,5 +1,5 @@
 'use strict';
-// Интерфейс Axiom. Состояние вкладок приходит из Rust (axiom.recv),
+// Интерфейс Astra. Состояние вкладок приходит из Rust (axiom.recv),
 // команды уходят через window.ipc. Здесь только отрисовка и ввод.
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
@@ -23,7 +23,7 @@
   // Все загрузки: тоже без webview, страницу рисует ui/dlpage.js.
   const DOWNLOADS = 'axiom://downloads';
   const isDownloads = (t) => !!t && t.url === DOWNLOADS;
-  // Во вкладке открыта страница сайта, а не служебный экран Axiom.
+  // Во вкладке открыта страница сайта, а не служебный экран Astra.
   const isPage = (t) => !!t && t.url !== NEWTAB && t.url !== SETTINGS && t.url !== HISTORY && t.url !== TASKS && t.url !== DOWNLOADS;
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const darkScheme = matchMedia('(prefers-color-scheme: dark)');
@@ -83,7 +83,7 @@
   const S = { tabs: [], groups: [], spaces: [], space: null, active: null, aiOpen: false, aiChat: false, canRestore: false, topSites: null, maximized: false, split: null };
   let A = { ...DEFAULTS };
   // no_sleep_sites: null — настройки ещё не пришли, Rust список не трогает.
-  let B = { double_search: true, proxy_mode: 'warp', proxy_custom: '', proxy_bypass: [], warp_ipv6: false, ai_new_chat: true, ai_google_header: false, newtab_frequent: true, newtab_single: true, restore_tabs: true, start_maximized: false, download_dir: '', sleep_minutes: 5, live_tabs: 3, no_sleep_sites: null, onboarded: true, check_updates: true, strip_tracking: true, crash_reports: true, usage_stats: true, adblock: true, adblock_updates: true, search_suggest: true, helper_ai: true, search_engine: 'duckduckgo', search_custom: '', user_agent: 'default', user_agent_custom: '', referer: 'default', referer_custom: '' };
+  let B = { double_search: true, ai_new_chat: true, ai_google_header: false, newtab_frequent: true, newtab_single: true, restore_tabs: true, start_maximized: false, download_dir: '', sleep_minutes: 5, live_tabs: 3, no_sleep_sites: null, onboarded: true, strip_tracking: true, adblock: true, adblock_updates: true, search_suggest: true, helper_ai: true, ai_api_base: '', ai_api_key: '', ai_model: '', search_engine: 'duckduckgo', search_custom: '', user_agent: 'default', user_agent_custom: '', referer: 'default', referer_custom: '' };
   let SYS = { installed: false, default_browser: false, chrome_found: false, can_install: false, version: '' };
   let aiReady = false;
   let prevActive = null;
@@ -237,7 +237,7 @@
     // Место страницы: правее неё — панель ИИ (тоже нативный webview) или край окна.
     page: () => pageRect(),
     // Дыра в странице одна: окошко щита рекламы уступает её окошку масштаба.
-    opening: () => { ab.close(); wp.close(); },
+    opening: () => { ab.close(); },
   });
 
   // ---------- загрузки (ui/downloads.js) ----------
@@ -247,21 +247,6 @@
   // ---------- островок (ui/island.js) ----------
   // favHtml объявлена ниже (function), к первому вызову она уже есть.
   const isl = createIsland({ esc, send, ms, setOverlay, favHtml: (u) => favHtml(u), tabs: () => S.tabs, active: () => S.active, layout: () => A.layout, center: () => A.islandCenter === true, collapse: (on) => setA('islandCollapsed', !!on) });
-
-  // ---------- обновления (ui/update.js) ----------
-  const upd = createUpdate({ esc, send, ms, speed, setOverlay, copyText: (t) => copyText(t), toast: (t) => toast(t), onChange: () => panels.sync() });
-
-  // ---------- ответы разработчика (ui/answers.js) ----------
-  // openSettings и panels объявлены ниже: к первому клику они уже есть.
-  const ans = createAnswers({
-    esc, send, ms, speed, setOverlay, toast: (t) => toast(t), onChange: () => panels.sync(),
-    update: () => upd.state(),
-    openUpdate() { dl.close(); upd.open(); },
-    writeAgain() { panels.bugSoon(); openSettings('system'); },
-  });
-
-  // ---------- приглашение бывшим бета-тестерам (ui/betainvite.js) ----------
-  const biv = createBetaInvite({ esc, send, ms, speed, setOverlay, copyText: (t) => copyText(t), toast: (t) => toast(t), blocked: () => overlayReasons.has('onb') });
 
   // ---------- перевод страниц (ui/translate.js) ----------
   const tr = createTranslate({ esc, send, speed, setOverlay, toast: (t) => toast(t) });
@@ -306,24 +291,7 @@
   // ---------- локальный менеджер паролей (ui/passwords.js) ----------
   const pw = createPasswords({ esc, send, setOverlay, whenVisible: (cb) => snap.whenVisible(cb), overlayOpen: () => overlayReasons.size > 0, copyText: (t) => copyText(t), toast: (t) => toast(t), activeTab: () => activeTab(), isPage, favHtml: (u) => favHtml(u), openSettings: (s) => openSettings(s) });
   // ---------- блокировка рекламы (ui/adblock.js) ----------
-  const ab = createAdblock({ esc, send, isPage, activeTab: () => activeTab(), tabs: () => S.tabs, openSettings: (s) => openSettings(s), closeZoom: () => { zm.close(); wp.close(); } });
-
-  // ---------- прокси WARP (ui/warp.js) ----------
-  const wp = createWarp({
-    esc, send, closeOthers: () => { zm.close(); ab.close(); }, openSettings: (s) => openSettings(s),
-    copyText: (t) => copyText(t), toast: (t) => toast(t),
-    report: () => { panels.bugSoon(); openSettings('system'); },
-    btnKept: () => A.netBtnKept === true, keepBtn: (on) => keepNetBtn(on),
-  });
-  // Выключили WARP щитом — щит остаётся на панели, чтобы им же включить WARP снова;
-  // выключили в «Настройки → WARP и прокси» — прячется (#42, #104). Сохраняем сразу:
-  // другие окна узнают об этом раньше, чем о выключенном WARP, и их щит не мигнёт.
-  function keepNetBtn(on) {
-    if ((A.netBtnKept === true) === on) return;
-    A.netBtnKept = on;
-    saveSettings(true);
-    wp.sync();
-  }
+  const ab = createAdblock({ esc, send, isPage, activeTab: () => activeTab(), tabs: () => S.tabs, openSettings: (s) => openSettings(s), closeZoom: () => { zm.close(); } });
 
   // ---------- иконки и фавиконки ----------
   const fillIcons = (scope = document) => $$('[data-i]', scope).forEach((el) => { el.innerHTML = icon(el.dataset.i); });
@@ -448,7 +416,7 @@
       const win = toHex(getComputedStyle(probe).color);
       probe.style.color = 'var(--pg)';
       const page = toHex(getComputedStyle(probe).color);
-      // Сайты получают тему Axiom (prefers-color-scheme); «Авто» — как в системе.
+      // Сайты получают тему Astra (prefers-color-scheme); «Авто» — как в системе.
       const scheme = A.mode === 'system' ? 'auto' : root.dataset.mode;
       const key = win + page + scheme;
       if (key !== lastColors) { lastColors = key; send({ cmd: 'theme_colors', window: win, page, scheme }); }
@@ -607,16 +575,12 @@
     if (INCOGNITO) incognitoLook(st);
     app.classList.toggle('no-nav', !A.showNav);
     app.classList.toggle('no-ai-btn', !A.showAiBtn);
-    app.classList.toggle('no-net-btn', A.showNetBtn === false);
     bm.configure(A.bookmarksBar !== false);
     applyUserCss(A.customCss);
     renderDs();
     place();
     configureIsland();
     dl.reposition();
-    upd.reposition();
-    ans.reposition();
-    biv.reposition();
     renderOmni();
     panels.sync();
     sendThemeColors();
@@ -668,7 +632,7 @@
   }
   // Пока идёт переход, Chromium отдаёт мышь не кнопкам, а корню документа — и
   // pointer-events:none на слое перехода тут не помогает. Тему, выбранную, пока круг от
-  // прошлой ещё разливается (0,65 с), Axiom просто не замечал, и оставалась прежняя (#130).
+  // прошлой ещё разливается (0,65 с), Astra просто не замечал, и оставалась прежняя (#130).
   // Нажатие в это время обрывает круг — прошлый выбор сразу виден целиком. Щелчок от
   // такого нажатия Chromium всё равно отдаёт корню: передаём его тому, что под курсором,
   // и новая тема разливается своим кругом.
@@ -714,10 +678,6 @@
         search_engine: String(B.search_engine || 'duckduckgo'),
         search_custom: String(B.search_custom || ''),
         double_search: !!B.double_search,
-        proxy_mode: B.proxy_mode === 'custom' ? 'custom' : 'warp',
-        proxy_custom: String(B.proxy_custom || ''),
-        proxy_bypass: Array.isArray(B.proxy_bypass) ? B.proxy_bypass.map(String) : null,
-        warp_ipv6: !!B.warp_ipv6,
         ai_new_chat: B.ai_new_chat !== false,
         ai_google_header: !!B.ai_google_header,
         newtab_frequent: B.newtab_frequent !== false,
@@ -729,16 +689,14 @@
         no_sleep_sites: Array.isArray(B.no_sleep_sites) ? B.no_sleep_sites.map(String) : null,
         onboarded: !!B.onboarded,
         force_dark: !!B.force_dark,
-        check_updates: B.check_updates !== false,
         strip_tracking: B.strip_tracking !== false,
-        crash_reports: B.crash_reports !== false,
-        usage_stats: B.usage_stats !== false,
         adblock: B.adblock !== false,
         adblock_updates: B.adblock_updates !== false,
         search_suggest: B.search_suggest !== false,
         helper_ai: B.helper_ai !== false,
-        // null — бета-версии ещё не включали и не выключали: Rust не трогает поле.
-        beta: typeof B.beta === 'boolean' ? B.beta : null,
+        ai_api_base: String(B.ai_api_base || ''),
+        ai_api_key: String(B.ai_api_key || ''),
+        ai_model: String(B.ai_model || ''),
         gpu: String(B.gpu || 'auto'),
         ui_cpu: !!B.ui_cpu,
         user_agent: String(B.user_agent || 'default'),
@@ -994,7 +952,7 @@
   }
 
   // Вкладку утащили из полосы дальше этого (px поперёк полосы) или за окно — она
-  // уходит в новое окно или в полосу другого окна Axiom (решает Rust по точке экрана).
+  // уходит в новое окно или в полосу другого окна Astra (решает Rust по точке экрана).
   const TEAR = 40;
   function tornOut(ev, vertical) {
     if (ev.clientX < 0 || ev.clientY < 0 || ev.clientX >= innerWidth || ev.clientY >= innerHeight) return true;
@@ -1341,10 +1299,10 @@
     blocked: () => overlayReasons.size > 0,
     // Поиск новой вкладки работает через подсказки адресной строки.
     sug: { input: (el) => updateSug(el), key: (e) => onOmniKey(e), hide: () => hideSug() },
-    openSettings(section) { dl.close(); upd.close(); panels.open(section); },
+    openSettings(section) { dl.close(); panels.open(section); },
     openHistory: () => openHistory(),
     // Кнопка «Помощник»: панель ИИ со строкой помощника.
-    toggleHelper() { dl.close(); upd.close(); if (panelOpen()) closeAi(); else openChat(); },
+    toggleHelper() { dl.close(); if (panelOpen()) closeAi(); else openChat(); },
     // «Часто посещаемые сайты» (Настройки → Раскладка): плитки из истории после закреплённых.
     frequent: () => B.newtab_frequent !== false,
     setFrequent(on) { B.newtab_frequent = !!on; saveSettings(true); panels.sync(); },
@@ -1369,7 +1327,7 @@
     newtab.render(nt, S.topSites);
     const hs = isHistory(t);
     c.classList.toggle('hs', hs);
-    hist.render(hs, t?.id);
+    hist.render(hs, t?.id, hs || S.tabs.some(isHistory));
     if (hs && wantHistory) { hist.focus(wantHistory); wantHistory = null; }
     const ks = isTasks(t);
     c.classList.toggle('tk', ks);
@@ -2133,7 +2091,6 @@
       return;
     }
     if (e.key === 'Escape' && dl.isOpen()) { e.preventDefault(); dl.close(); return; }
-    if (e.key === 'Escape' && upd.isOpen()) { e.preventDefault(); upd.close(); return; }
     // Esc в строке помощника закрывает панель ИИ, а не открытые рядом Настройки.
     if (e.key === 'Escape' && panelOpen() && $('#aiChat').contains(document.activeElement)) { e.preventDefault(); closeAi(); return; }
     if (e.key === 'Escape' && panels.isOpen() && document.activeElement !== inp) { e.preventDefault(); panels.close(); }
@@ -2142,7 +2099,6 @@
     tm.close();
     bm.close();
     if (a !== 'downloads' && dl.isOpen()) dl.close();
-    if (upd.isOpen()) upd.close();
     switch (a) {
       case 'focus_omnibox': if (mode === 'find') exitFind(); revealSide(); inp.focus(); inp.select(); break;
       case 'toggle_ai': toggleAi(); break;
@@ -2160,7 +2116,7 @@
     }
   }
   $('#extensionsBtn').addEventListener('click', () => openSettings('extensions'));
-  $('#setBtn').addEventListener('click', () => { dl.close(); upd.close(); openSettings(); });
+  $('#setBtn').addEventListener('click', () => { dl.close(); openSettings(); });
 
   // ---------- настройки и приветствие (ui/settings.js) ----------
   const panels = createPanels({
@@ -2169,7 +2125,7 @@
     PRESETS, ACCENTS, DEFAULTS, orderOf,
     // Цвет из CSS (переменная темы) — в #rrggbb для палитры.
     cssHex(css) { probe.style.color = css; return toHex(getComputedStyle(probe).color); },
-    esc, send, toast, swap, ms, speed, setOverlay, copyText, setA, mergeAppearance, keepNetBtn,
+    esc, send, toast, swap, ms, speed, setOverlay, copyText, setA, mergeAppearance,
     // Для ИИ-помощника (ui/agent.js): вкладки этого окна и поиск на странице.
     incognito: INCOGNITO,
     // Вопрос ИИ помощника, который не про браузер, — в Google, в ту же панель.
@@ -2180,14 +2136,10 @@
     openExtension: (id) => openExtensionFrom(id, $('#extensionsBtn')),
     cssLoads, cssCut: () => cssCut,
     system: () => SYS,
-    update: () => upd.state(),
-    answers: ans,
     translate: tr,
     perms: pm,
     passwords: pw,
     adblock: ab,
-    openUpdate() { dl.close(); upd.open(); },
-    openNotes() { dl.close(); upd.openNotes(); },
     closeSettings,
     openHistory: (own) => openHistory(null, own),
     openTasks: () => send({ cmd: 'open_tasks' }),
@@ -2196,7 +2148,7 @@
     applyAppearance,
     saveSettings,
     refresh() { renderDs(); panels.sync(); },
-    resetAppearance() { A = { ...DEFAULTS, aiWidth: A.aiWidth, netBtnKept: A.netBtnKept }; applyAppearance(); },
+    resetAppearance() { A = { ...DEFAULTS, aiWidth: A.aiWidth }; applyAppearance(); },
   });
 
   // ---------- вкладка настроек ----------
@@ -2317,7 +2269,7 @@
     button.hidden = SYS.platform !== 'windows' || !storeInstall(activeTab()?.url);
     button.disabled = extensionInstallBusy;
     button.classList.toggle('busy', extensionInstallBusy);
-    $('#chromeExtensionLabel').textContent = extensionInstallBusy ? 'Загрузка…' : 'Установить в Axiom';
+    $('#chromeExtensionLabel').textContent = extensionInstallBusy ? 'Загрузка…' : 'Установить в Astra';
   }
   $('#chromeExtensionInstall').addEventListener('click', () => {
     const install = storeInstall(activeTab()?.url);
@@ -2329,7 +2281,7 @@
     $('#extensionPromptName').textContent = info.name;
     // Расширение для Firefox на API, которых в движке Chromium нет.
     const unsupported = info.unsupported || [];
-    $('#extensionPromptUnsupported').textContent = unsupported.length ? `Не заработает в Axiom: ${unsupported.join(', ')}.` : '';
+    $('#extensionPromptUnsupported').textContent = unsupported.length ? `Не заработает в Astra: ${unsupported.join(', ')}.` : '';
     $('#extensionPromptUnsupported').hidden = !unsupported.length;
     const hosts = info.hosts || [];
     const permissions = info.permissions || [];
@@ -2374,10 +2326,9 @@
     settings(m) {
       const s = m.settings || {};
       A = { ...DEFAULTS, ...(isObj(s.appearance) ? s.appearance : {}) };
-      B = { double_search: s.double_search !== false, proxy_mode: s.proxy_mode === 'custom' ? 'custom' : 'warp', proxy_custom: s.proxy_custom || '', proxy_bypass: sitesIn(s.proxy_bypass), warp_ipv6: !!s.warp_ipv6, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, no_sleep_sites: sitesIn(s.no_sleep_sites), onboarded: !!s.onboarded, force_dark: !!s.force_dark, check_updates: s.check_updates !== false, strip_tracking: s.strip_tracking !== false, crash_reports: s.crash_reports !== false, usage_stats: s.usage_stats !== false, adblock: s.adblock !== false, adblock_updates: s.adblock_updates !== false, search_suggest: s.search_suggest !== false, helper_ai: s.helper_ai !== false, beta: typeof s.beta === 'boolean' ? s.beta : null, gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
+      B = { double_search: s.double_search !== false, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, no_sleep_sites: sitesIn(s.no_sleep_sites), onboarded: !!s.onboarded, force_dark: !!s.force_dark, strip_tracking: s.strip_tracking !== false, adblock: s.adblock !== false, adblock_updates: s.adblock_updates !== false, search_suggest: s.search_suggest !== false, helper_ai: s.helper_ai !== false, ai_api_base: s.ai_api_base || '', ai_api_key: s.ai_api_key || '', ai_model: s.ai_model || '', gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
       tr.onSettings(s.translate);
       applyAppearance();
-      wp.sync();
       if (firstSettings) {
         // #settings:раздел, #onb:шаг, #downloads[:all], #update[:install|:notes|:current], #answers, #translate[:menu|:revert], #history[:запрос], #tasks
         // или #import:браузер (сразу начать перенос) — только для разработки (debug-сборка).
@@ -2386,8 +2337,6 @@
         else if (screen === 'onb') panels.openOnboarding(+arg || 0);
         else if (screen === 'import') { openSettings('data'); panels.importSoon(arg); }
         else if (screen === 'downloads') { if (arg === 'all') openDownloads(); else dl.open(); }
-        else if (screen === 'update') upd.openSoon(arg);
-        else if (screen === 'answers') ans.openSoon();
         else if (screen === 'translate') tr.debug(arg);
         else if (screen === 'history') openHistory(arg);
         else if (screen === 'tasks') send({ cmd: 'open_tasks' });
@@ -2460,8 +2409,6 @@
     },
     extension_install_state(m) { extensionInstallBusy = m.busy; renderChromeInstall(); },
     extension_install_prompt(m) { openExtensionPrompt(m.info); },
-    proxy(m) { wp.onState(m); panels.onProxy(m); },
-    warp_log(m) { wp.onLog(m); },
     hotkey(m) { hotkey(m.action); },
     find(m) { omni.classList.toggle('nf', !m.found); },
     toast(m) { toast(m.text); },
@@ -2479,8 +2426,6 @@
     downloads_trashed(m) { dp.onTrashed(m); },
     media(m) { isl.onMedia(m); },
     peek(m) { isl.onPeek(m); },
-    update(m) { upd.onState(m); biv.onState(m); },
-    update_notes(m) { upd.onNotes(m); },
     translate(m) { tr.onState(m); },
     snapshot(m) { snap.onMessage(m); },
     // Закрыли активную вкладку настроек: лист уходит плавно, потом Rust покажет страницу.
@@ -2500,10 +2445,6 @@
     adblock(m) { ab.onState(m); },
     blocked(m) { ab.onBlocked(m); },
     zoom(m) { zm.onZoom(m); },
-    report_info(m) { panels.onReportInfo(m); },
-    reported(m) { panels.onReported(m); },
-    answers(m) { ans.onList(m); },
-    report_file(m) { panels.onReportFile(m); },
     wallpaper(m) { panels.onWallpaper(m); },
     history(m) { hist.onPage(m); },
     tasks(m) { tk.onData(m); tmem.onData(m); },

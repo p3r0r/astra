@@ -16,13 +16,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anyhow::{Context, Result, anyhow};
-use directories::ProjectDirs;
+use anyhow::{Context, Result};
 use serde::{Serialize, de::DeserializeOwned};
 
 #[derive(Debug, Clone)]
 pub struct Paths {
-    /// Корень профиля: `%LOCALAPPDATA%\Axiom\data` на Windows.
+    /// Корень профиля: `E:\Astra` (переносимый профиль на диске E).
     pub root: PathBuf,
 }
 
@@ -31,10 +30,7 @@ impl Paths {
     pub fn resolve() -> Result<Self> {
         let root = match std::env::var_os("AXIOM_PROFILE").filter(|v| !v.is_empty()) {
             Some(dir) => PathBuf::from(dir),
-            None => ProjectDirs::from("", "", "Axiom")
-                .ok_or_else(|| anyhow!("не найдена домашняя папка пользователя"))?
-                .data_local_dir()
-                .to_path_buf(),
+            None => PathBuf::from(r"E:\Astra"),
         };
         Self::open(root)
     }

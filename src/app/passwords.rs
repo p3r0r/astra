@@ -32,7 +32,6 @@ use crate::{
     storage::passwords::{
         ContainerView, Entry, EntryDraft, EntrySummary, ImportReport, PasswordStore, Secret,
         Status,
-        browsers::{self, Source, SourceInfo},
         generate_password, normalize_origin,
     },
     tabs::{TabId, WinId, passwords::Submission, script},
@@ -75,10 +74,9 @@ pub(crate) struct Imported {
     pub skipped: usize,
 }
 
-/// Откуда импорт: присланный файл или профиль браузера.
+/// Откуда импорт: присланный файл CSV.
 pub(super) enum ImportFrom {
     Csv(Zeroizing<Vec<u8>>),
-    Browser(Source),
 }
 
 /// Предложение сохранить форму. Пока оно в списке менеджера — оно на экране.
@@ -157,10 +155,6 @@ pub(super) enum Command {
         path: PathBuf,
         /// Экспорт без мастер-пароля не выполняется.
         master: Secret,
-    },
-    Sources {
-        win: WinId,
-        request: u64,
     },
     List {
         win: WinId,
@@ -247,11 +241,6 @@ pub(crate) enum Event {
         win: WinId,
         request: u64,
         result: Result<Entry, String>,
-    },
-    Sources {
-        win: WinId,
-        request: u64,
-        sources: Vec<SourceInfo>,
     },
     FillList {
         tab: TabId,
@@ -558,16 +547,6 @@ fn run(store: PasswordStore, rx: mpsc::Receiver<Command>, events: EventLoopProxy
                     ImportFrom::Csv(bytes) => {
                         ("csv".to_owned(), store.import_csv(&container, &bytes))
                     }
-                    ImportFrom::Browser(source) => (
-                        match source {
-                            Source::Axiom => "axiom".to_owned(),
-                            Source::Browser(browser) => serde_json::to_value(browser)
-                                .ok()
-                                .and_then(|id| id.as_str().map(str::to_owned))
-                                .unwrap_or_default(),
-                        },
-                        store.import_browser(&container, source),
-                    ),
                 };
                 let result = result.map_err(error).and_then(|report| {
                     snapshot(&mut store, None, "").map(|state| Snapshot {
@@ -607,30 +586,6 @@ fn run(store: PasswordStore, rx: mpsc::Receiver<Command>, events: EventLoopProxy
                     })
                 });
                 done(&events, win, request, result);
-            }
-            Command::Sources { win, request } => {
-                let profile = store.profile_root();
-                // Сайты и логины из хранилища: перенесённое уже новым не считается.
-                // Проверка списка не продлевает автоблокировку.
-                let saved = store.without_touch(|store| {
-                    if !store.is_unlocked() {
-                        return std::collections::HashSet::new();
-                    }
-                    store
-                        .list(None, "")
-                        .unwrap_or_default()
-                        .into_iter()
-                        .map(|entry| (entry.origin.clone(), entry.username.clone()))
-                        .collect()
-                });
-                emit(
-                    &events,
-                    Event::Sources {
-                        win,
-                        request,
-                        sources: browsers::sources(&profile, &saved),
-                    },
-                );
             }
             Command::ContainerCreate { win, request, name } => {
                 let result = store.create_container(&name).map(drop).map_err(error);
@@ -1135,9 +1090,6 @@ impl App {
                     error: Some(error),
                 }),
             },
-            Event::Sources {
-                request, sources, ..
-            } => self.send(&ToUi::PasswordSources { request, sources }),
             Event::Record {
                 request, result, ..
             } => {
@@ -1361,9 +1313,9 @@ impl App {
         }
     }
 
-    /// Импорт: файл CSV, выбранный в системном окне, или пароли браузера. Файл
-    /// читается здесь целиком и уходит фоновому потоку; путь запоминаем, чтобы после
-    /// переноса предложить удалить файл: пароли в нём не зашифрованы.
+    /// Импорт: файл CSV, выбранный в системном окне. Файл читается здесь целиком
+    /// и уходит фоновому потоку; путь запоминаем, чтобы после переноса предложить
+    /// удалить файл: пароли в нём не зашифрованы.
     pub(super) fn password_import(&mut self, request: u64, container: String, source: &str) {
         let from = if source == "csv" {
             let picked = crate::system::dialog::pick(
@@ -1392,8 +1344,6 @@ impl App {
                     return;
                 }
             }
-        } else if let Some(source) = Source::parse(source) {
-            ImportFrom::Browser(source)
         } else {
             return;
         };
@@ -1417,7 +1367,7 @@ impl App {
             crate::system::dialog::Pick::SaveCsv,
             "Куда сохранить пароли",
             crate::downloads::folder().as_deref(),
-            Some("Пароли Axiom.csv"),
+            Some("Пароли Astra.csv"),
         );
         let Some(path) = picked else {
             drop(master);
@@ -1443,7 +1393,7 @@ impl App {
         });
     }
 
-    /// «Удалить файл» после импорта: только тот CSV, из которого Axiom сам только что
+    /// «Удалить файл» после импорта: только тот CSV, из которого Astra сам только что
     /// перенёс пароли, — без корзины: там пароли остались бы открытыми.
     pub(super) fn password_import_delete(&mut self) {
         let Some(path) = self.passwords.last_import.take() else {
@@ -1463,7 +1413,7 @@ impl App {
         });
     }
 
-    /// «Показать в папке» у итога экспорта: только файл, который выгрузил сам Axiom.
+    /// «Показать в папке» у итога экспорта: только файл, который выгрузил сам Astra.
     pub(super) fn password_export_show(&self) {
         let Some(path) = &self.passwords.last_export else {
             return;
@@ -1475,7 +1425,7 @@ impl App {
         }
     }
 
-    /// Пароли, которые сохранял движок WebView2 прежних версий Axiom, — после переноса
+    /// Пароли, которые сохранял движок WebView2 прежних версий Astra, — после переноса
     /// в хранилище. Только пароли: куки, история и остальное остаются.
     pub(super) fn password_engine_clear(&self) {
         let webview = self

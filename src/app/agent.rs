@@ -7,8 +7,13 @@ use crate::{agent::Reply, ipc::ToUi};
 impl App {
     pub(super) fn agent_ask(&mut self, id: u32, body: String) {
         let win = self.win();
-        // Выключено или окно инкогнито — никуда не отправляем: помощник ответит сам.
-        if !self.settings.helper_ai || win.private {
+        // Выключено, окно инкогнито или не настроена своя модель — никуда не отправляем:
+        // помощник ответит сам.
+        if !self.settings.helper_ai
+            || win.private
+            || self.settings.ai_api_base.trim().is_empty()
+            || self.settings.ai_api_key.trim().is_empty()
+        {
             self.send(&ToUi::AgentReply {
                 id,
                 reply: None,
@@ -16,7 +21,15 @@ impl App {
             });
             return;
         }
-        crate::agent::ask(win.id, id, body, &self.events);
+        crate::agent::ask(
+            win.id,
+            id,
+            body,
+            self.settings.ai_api_base.clone(),
+            self.settings.ai_api_key.clone(),
+            self.settings.ai_model.clone(),
+            &self.events,
+        );
     }
 
     pub(super) fn on_agent(&self, reply: Reply) {

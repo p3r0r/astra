@@ -238,7 +238,7 @@ fn run(slot: &Slot, events: &EventLoopProxy<UserEvent>) {
 }
 
 fn fetch(job: &Job) -> Option<String> {
-    let mut cmd = crate::stats::curl();
+    let mut cmd = crate::system::curl::curl();
     // Повторные ключи curl заменяют прежние: свои сроки и строка браузера.
     cmd.args([
         "--fail",

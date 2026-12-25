@@ -29,7 +29,6 @@ use zeroize::{Zeroize, ZeroizeOnDrop};
 
 use super::{now_secs, private_dir, write_json};
 
-pub mod browsers;
 mod transfer;
 
 pub use transfer::{ImportReport, read_csv};
@@ -290,7 +289,7 @@ enum Fault {
     Missing,
     /// Не открылся или не прочитался: занят, нет прав. Остаётся на месте.
     Unreadable,
-    /// Записан более новой версией Axiom: не трогаем.
+    /// Записан более новой версией Astra: не трогаем.
     Newer,
     /// Испорчен: не JSON, не расшифровывается, чужой номер. Откладываем в `.bad`.
     Damaged,
@@ -345,7 +344,7 @@ impl PasswordStore {
         }
     }
 
-    /// Папка профиля Axiom, в которой лежит хранилище.
+    /// Папка профиля Astra, в которой лежит хранилище.
     pub fn profile_root(&self) -> PathBuf {
         self.root
             .parent()
@@ -766,7 +765,7 @@ impl PasswordStore {
             Err(Fault::Unreadable) => {
                 bail!("Не удалось прочитать запись пароля: файл занят. Попробуйте ещё раз")
             }
-            Err(Fault::Newer) => bail!("Запись сохранена более новой версией Axiom"),
+            Err(Fault::Newer) => bail!("Запись сохранена более новой версией Astra"),
             Err(Fault::Damaged) => {
                 let moved = self.set_entry_aside(container, id);
                 self.unindexed(id);

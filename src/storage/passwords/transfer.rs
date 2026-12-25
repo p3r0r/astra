@@ -1,6 +1,5 @@
-//! Перенос паролей: экспорт в CSV, импорт CSV из других браузеров и менеджеров
-//! (Google, Chrome, Edge, Opera, Brave, Яндекс, Firefox, Bitwarden, Safari) и импорт
-//! записей, прочитанных прямо из профиля браузера ([`super::browsers`]).
+//! Перенос паролей: экспорт в CSV и импорт CSV из других браузеров и менеджеров
+//! (Google, Chrome, Edge, Opera, Brave, Яндекс, Firefox, Bitwarden, Safari).
 
 use std::{collections::HashMap, fs, io::Read, path::Path};
 
@@ -305,20 +304,7 @@ impl PasswordStore {
         )
     }
 
-    /// Импорт паролей прямо из профиля браузера или прежних версий Axiom
-    /// ([`super::browsers`]).
-    pub fn import_browser(
-        &mut self,
-        container: &str,
-        source: super::browsers::Source,
-    ) -> Result<ImportReport> {
-        self.require_unlocked()?;
-        self.container_index(container)?;
-        let read = super::browsers::read(source, &self.profile_root())?;
-        self.import_logins(container, read.logins, read.locked)
-    }
-
-    /// Импорт записей, прочитанных из профиля браузера. `locked` — сколько его
+    /// Импорт записей, прочитанных из CSV. `locked` — сколько его
     /// паролей прочитать не удалось: они попадут в итог.
     pub(super) fn import_logins(
         &mut self,

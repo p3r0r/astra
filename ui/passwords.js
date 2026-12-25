@@ -26,7 +26,7 @@ function createPasswords(ax) {
   let fill = null;
   // Итог последнего импорта или экспорта.
   let csvResult = '';
-  // Откуда можно перенести пароли (браузеры и прежний Axiom) и чья подсказка открыта.
+  // Откуда можно перенести пароли (браузеры и прежний Astra) и чья подсказка открыта.
   let sources = null;
   let sourcesAsked = false;
   let howto = '';
@@ -78,7 +78,7 @@ function createPasswords(ax) {
         <div class="pw-damaged" id="pwDamaged" role="status" hidden></div>
         <div id="pwEditor"></div>
         <div class="card pw-list" id="pwList"></div>
-        <div class="note">${icon('shield')}<span>Только локальный профиль Axiom: никакого аккаунта, сервера и синхронизации. Названия контейнеров, сайты, логины, заметки и пароли зашифрованы AES-256-GCM. Мастер-пароль не сохраняется; восстановить записи без него нельзя.</span></div>
+        <div class="note">${icon('shield')}<span>Только локальный профиль Astra: никакого аккаунта, сервера и синхронизации. Названия контейнеров, сайты, логины, заметки и пароли зашифрованы AES-256-GCM. Мастер-пароль не сохраняется; восстановить записи без него нельзя.</span></div>
       </div>`;
   }
 
@@ -121,7 +121,7 @@ function createPasswords(ax) {
     const shown = listAll ? found : found.slice(0, LIST_LIMIT);
     const more = found.length - shown.length;
     box.innerHTML = !entries.length
-      ? '<div class="srow pw-empty"><span class="sl"><b>Паролей пока нет</b><small>Добавьте запись здесь или войдите на сайт — Axiom предложит сохранить пароль.</small></span></div>'
+      ? '<div class="srow pw-empty"><span class="sl"><b>Паролей пока нет</b><small>Добавьте запись здесь или войдите на сайт — Astra предложит сохранить пароль.</small></span></div>'
       : !shown.length ? '<div class="srow pw-empty"><span class="sl"><small>В этом контейнере ничего не найдено.</small></span></div>'
       : shown.map(e => `<div class="srow pw-row">
           <span class="pw-site">${icon('key')}<span class="sl"><b>${esc(host(e.origin))}</b><small>${esc(e.username || 'Без логина')} · ${esc(containerName(e.container))}</small></span></span>
@@ -179,17 +179,17 @@ function createPasswords(ax) {
         <span class="pw-actions"><button class="btn primary" data-pw="csv-pick" ${busy ? 'disabled' : ''}>Выбрать файл…</button><button class="btn ghost" data-pw="howto-close">Закрыть</button></span>`;
     }
 
-    // Прежний Axiom сам запоминал пароли на сайтах: перенести их — одна кнопка, а
+    // Прежний Astra сам запоминал пароли на сайтах: перенести их — одна кнопка, а
     // когда все они уже в хранилище — убрать их копии у движка.
     const engine = $('#pwEngine', sheet);
     const old = (sources || []).find(item => item.id === 'axiom');
     const copies = !!old?.direct && !old.fresh && !engineKept;
     engine.hidden = !old?.fresh && !copies;
     if (copies) {
-      engine.innerHTML = `<span class="sl"><b>Пароли перенесены</b><small>Их копии остались и у самого движка — он подставляет их без мастер-пароля, а защищены они только вашей учётной записью Windows. Хранилищу Axiom эти копии больше не нужны.</small></span>
+      engine.innerHTML = `<span class="sl"><b>Пароли перенесены</b><small>Их копии остались и у самого движка — он подставляет их без мастер-пароля, а защищены они только вашей учётной записью Windows. Хранилищу Astra эти копии больше не нужны.</small></span>
         <span class="sc"><button class="btn" data-pw="engine-clear">Убрать копии из движка</button><button class="ib sm" data-pw="engine-keep" title="Оставить">${icon('x')}</button></span>`;
     } else if (old?.fresh) {
-      engine.innerHTML = `<span class="sl"><b>Axiom раньше сам запоминал пароли: ${count(old.fresh, 'пароль', 'пароля', 'паролей')}</b><small>Их не было видно в настройках. Перенесите их в хранилище — здесь их можно смотреть, менять и защищать мастер-паролем.</small></span>
+      engine.innerHTML = `<span class="sl"><b>Astra раньше сам запоминал пароли: ${count(old.fresh, 'пароль', 'пароля', 'паролей')}</b><small>Их не было видно в настройках. Перенесите их в хранилище — здесь их можно смотреть, менять и защищать мастер-паролем.</small></span>
         <span class="sc"><button class="btn primary" data-pw-src="axiom" ${busy ? 'disabled' : ''}>Перенести</button></span>`;
     }
   }
@@ -272,7 +272,7 @@ function createPasswords(ax) {
     if (damaged) {
       const lines = [];
       if (status.damaged) lines.push(`Отложено повреждённых записей и контейнеров: ${status.damaged}. Они не удалены — лежат в папке passwords профиля с расширением .bad, остальные пароли на месте.`);
-      if (status.unreadable) lines.push(`Не удалось прочитать записей: ${status.unreadable} — файл занят другой программой или сохранён более новой версией Axiom. Они остались на месте и появятся, когда прочитаются.`);
+      if (status.unreadable) lines.push(`Не удалось прочитать записей: ${status.unreadable} — файл занят другой программой или сохранён более новой версией Astra. Они остались на месте и появятся, когда прочитаются.`);
       damaged.hidden = !lines.length;
       damaged.textContent = lines.join(' ');
     }

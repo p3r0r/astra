@@ -174,17 +174,9 @@ pub struct SettingsIn {
     pub onboarded: bool,
     #[serde(default)]
     pub force_dark: bool,
-    #[serde(default = "yes")]
-    pub check_updates: bool,
     /// Убирать метки слежки из адресов. Нет поля — не менять.
     #[serde(default)]
     pub strip_tracking: Option<bool>,
-    /// Отправлять отчёты об ошибках. Нет поля — не менять.
-    #[serde(default)]
-    pub crash_reports: Option<bool>,
-    /// Статистика использования. Нет поля — не менять.
-    #[serde(default)]
-    pub usage_stats: Option<bool>,
     /// Блокировка рекламы и обновление её списков. Нет поля — не менять.
     #[serde(default)]
     pub adblock: Option<bool>,
@@ -196,6 +188,15 @@ pub struct SettingsIn {
     /// Помощник спрашивает ИИ. Нет поля — не менять.
     #[serde(default)]
     pub helper_ai: Option<bool>,
+    /// База OpenAI-совместимого API помощника. Нет поля — не менять.
+    #[serde(default)]
+    pub ai_api_base: Option<String>,
+    /// Ключ API помощника. Нет поля — не менять.
+    #[serde(default)]
+    pub ai_api_key: Option<String>,
+    /// Имя модели помощника. Нет поля — не менять.
+    #[serde(default)]
+    pub ai_model: Option<String>,
     /// Новый разговор в панели ИИ при каждом открытии. Нет поля или null — не менять.
     #[serde(default)]
     pub ai_new_chat: Option<bool>,
@@ -214,26 +215,12 @@ pub struct SettingsIn {
     /// Окно при запуске развёрнуто. Нет поля или null — не менять.
     #[serde(default)]
     pub start_maximized: Option<bool>,
-    /// Бета-версии. Нет поля или null — не менять.
-    #[serde(default)]
-    pub beta: Option<bool>,
     /// Отрисовка страниц на Linux. Нет поля — не менять.
     #[serde(default)]
     pub gpu: Option<crate::system::gpu::Gpu>,
     /// Linux: интерфейс рисует процессор. Нет поля — не менять.
     #[serde(default)]
     pub ui_cpu: Option<bool>,
-    /// Прокси: через что, адрес своего (проверяет приложение) и IPv6 в WARP.
-    /// Нет поля — не менять.
-    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
-    pub proxy_mode: Option<crate::net::Mode>,
-    #[serde(default)]
-    pub proxy_custom: Option<String>,
-    /// Домены напрямую; нет поля — не менять.
-    #[serde(default)]
-    pub proxy_bypass: Option<Vec<String>>,
-    #[serde(default)]
-    pub warp_ipv6: Option<bool>,
     /// Подмена User-Agent и Referer; нет поля — не менять, неизвестный выбор — тоже.
     #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
     pub user_agent: Option<crate::tabs::identity::Agent>,
@@ -243,10 +230,6 @@ pub struct SettingsIn {
     pub referer: Option<crate::tabs::identity::Referer>,
     #[serde(default)]
     pub referer_custom: Option<String>,
-}
-
-fn yes() -> bool {
-    true
 }
 
 #[derive(Debug, Deserialize)]
@@ -365,11 +348,8 @@ pub enum UiCmd {
     PasswordExportShow,
     /// Удалить файл CSV, из которого только что перенесены пароли: в нём они открыты.
     PasswordImportDelete,
-    /// Откуда можно перенести пароли: браузеры и прежние версии Axiom.
-    PasswordSources {
-        request: u64,
-    },
-    /// Убрать пароли, которые сохранял сам движок прежних версий Axiom (после переноса).
+    /// Откуда можно перенести пароли: браузеры и прежние версии Astra.
+    /// Убрать пароли, которые сохранял сам движок прежних версий Astra (после переноса).
     PasswordEngineClear,
     PasswordContainerCreate {
         request: u64,
@@ -454,7 +434,11 @@ pub enum UiCmd {
     ExtensionInstall {
         id: String,
     },
-    /// «Установить в Axiom» на странице расширения в магазине Firefox.
+    #[cfg(windows)]
+    ExtensionInstallLink {
+        url: String,
+    },
+    /// «Установить в Astra» на странице расширения в магазине Firefox.
     #[cfg(windows)]
     FirefoxAddonInstall {
         slug: String,
@@ -472,20 +456,10 @@ pub enum UiCmd {
     ExtensionRemove {
         id: String,
     },
-    /// Кнопка прокси на панели.
-    Proxy {
-        on: bool,
-    },
-    /// Окошко кнопки: поставить WARP (условия Cloudflare приняты).
-    ProxySetup,
-    /// Окошко кнопки: «Отменить» установку WARP.
-    ProxySetupCancel,
-    /// Окошко кнопки: «Скопировать журнал WARP».
-    WarpLog,
     /// Лист закрытых настроек плавно ушёл: можно показывать страницу под ним.
     SettingsLeft,
     /// Ctrl+H, ссылка «История»: открыть вкладку истории (или перейти на неё).
-    /// `own` — историю Axiom, даже если её заменило расширение (кнопка в настройках).
+    /// `own` — историю Astra, даже если её заменило расширение (кнопка в настройках).
     OpenHistory {
         #[serde(default)]
         own: bool,
@@ -782,7 +756,7 @@ pub enum UiCmd {
     /// «Все загрузки»: открыть вкладку загрузок (или перейти на неё).
     OpenDownloads,
     /// Страница загрузок на экране: прислать список заново — файлы могли удалить
-    /// или перенести мимо Axiom.
+    /// или перенести мимо Astra.
     DownloadsList,
     /// Убрать из списка выбранные загрузки (файлы остаются).
     DownloadsRemove {
@@ -799,25 +773,6 @@ pub enum UiCmd {
     /// «Удалить файлы»: файлы выбранных загрузок — в корзину, строки — из списка.
     DownloadsTrash {
         ids: Vec<u64>,
-    },
-    /// «Проверить» в настройках.
-    UpdateCheck,
-    /// «Обновить»: скачать новую версию и перезапуститься.
-    UpdateInstall,
-    /// «Отправить заявку» на бету: как связаться и пара слов о себе.
-    BetaApply {
-        contact: String,
-        #[serde(default)]
-        about: String,
-    },
-    /// Приглашение бывшему бета-тестеру: ник в Telegram или «Не надо» (`null`).
-    BetaInvite {
-        #[serde(default)]
-        telegram: Option<String>,
-    },
-    /// «Что нового»: изменения в доступном обновлении или в этой версии.
-    UpdateNotes {
-        which: crate::update::NotesWhich,
     },
     /// Кнопка перевода в адресной строке: перевести активную вкладку.
     Translate,
@@ -873,31 +828,6 @@ pub enum UiCmd {
         site: String,
         scheme: String,
     },
-    /// Открыли «Сообщить о проблеме»: сколько журнала уйдёт вместе с отчётом.
-    ReportInfo,
-    /// «Отправить»: что не работает и приложить ли журнал (его читает Rust, не интерфейс),
-    /// и выбранные файлы — их места и имена (сами файлы уже пришли `report_file`).
-    Report {
-        text: String,
-        log: bool,
-        #[serde(default)]
-        files: Vec<ReportAttachment>,
-    },
-    /// «Понятно» под ответом разработчика: эти ответы прочитаны.
-    AnswersSeen {
-        ids: Vec<String>,
-    },
-    /// Кусок выбранного файла: `slot` — место файла в форме, `offset` — сколько его
-    /// байт уже пришло, `data` — следующие байты в base64.
-    ReportFile {
-        slot: usize,
-        offset: u64,
-        data: String,
-    },
-    /// Файл убрали из формы.
-    ReportFileDrop {
-        slot: usize,
-    },
     /// Кусок своей картинки фона окна (JPEG): `offset` — сколько байт уже пришло,
     /// `data` — следующие байты в base64.
     WallpaperChunk {
@@ -919,13 +849,6 @@ pub enum OpenHow {
     Here,
     Tab,
     Background,
-}
-
-/// Файл к «Сообщить о проблеме».
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct ReportAttachment {
-    pub slot: usize,
-    pub name: String,
 }
 
 /// Что нажали в окошке разрешения.
@@ -1064,17 +987,6 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
                 return Err(IpcError::Invalid("download_ids"));
             }
         }
-        UiCmd::BetaInvite {
-            telegram: Some(nick),
-        } => short(nick, 128, "beta")?,
-        UiCmd::BetaApply { contact, about } => {
-            // Байты, а обрезка до символов — при отправке: кириллица — по 2 байта.
-            short(contact, 4 * crate::update::beta::MAX_CONTACT, "beta")?;
-            short(about, 4 * crate::update::beta::MAX_ABOUT, "beta")?;
-            if contact.trim().is_empty() {
-                return Err(IpcError::Invalid("beta_contact"));
-            }
-        }
         UiCmd::ThemeColors {
             window,
             page,
@@ -1097,6 +1009,8 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
         #[cfg(windows)]
         UiCmd::ExtensionLoad { folder } => short(folder, 4096, "extension folder")?,
         #[cfg(windows)]
+        UiCmd::ExtensionInstallLink { url } => short(url, MAX_INPUT, "extension store link")?,
+        #[cfg(windows)]
         UiCmd::ExtensionToggle { id, .. }
         | UiCmd::ExtensionRemove { id }
         | UiCmd::ExtensionInstall { id } => short(id, 64, "extension id")?,
@@ -1112,9 +1026,6 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
                 crate::tabs::omnibox::MAX_TEMPLATE,
                 "search",
             )?;
-            if let Some(custom) = &settings.proxy_custom {
-                short(custom, 512, "proxy")?;
-            }
             // С запасом на пробелы по краям: точную проверку делают настройки.
             if let Some(ua) = &settings.user_agent_custom {
                 short(ua, 2 * crate::tabs::identity::MAX_AGENT, "user_agent")?;
@@ -1155,7 +1066,6 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
         UiCmd::PasswordLock { request }
         | UiCmd::PasswordImport { request, .. }
         | UiCmd::PasswordExport { request, .. }
-        | UiCmd::PasswordSources { request }
         | UiCmd::PasswordContainerDelete { request, .. }
         | UiCmd::PasswordContainerCreate { request, .. }
         | UiCmd::PasswordContainerRename { request, .. }
@@ -1278,36 +1188,6 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
         UiCmd::PermissionDefault { kind, .. } if !kind.remembered() => {
             return Err(IpcError::Invalid("permission"));
         }
-        UiCmd::Report { text, files, .. } => {
-            short(text, crate::reports::MAX_USER_TEXT, "report")?;
-            if text.trim().is_empty() {
-                return Err(IpcError::Invalid("report_empty"));
-            }
-            if files.len() > crate::reports::MAX_FILES {
-                return Err(IpcError::Invalid("report_files"));
-            }
-            let mut slots = std::collections::HashSet::new();
-            for file in files {
-                short(&file.name, 1024, "report_file")?;
-                if file.slot >= crate::reports::SLOTS || !slots.insert(file.slot) {
-                    return Err(IpcError::Invalid("report_file"));
-                }
-            }
-        }
-        UiCmd::ReportFile { slot, offset, data } => {
-            // base64 от куска в MAX_CHUNK байт.
-            short(
-                data,
-                crate::reports::MAX_CHUNK.div_ceil(3) * 4,
-                "report_file",
-            )?;
-            if *slot >= crate::reports::SLOTS || *offset > 1 << 32 {
-                return Err(IpcError::Invalid("report_file"));
-            }
-        }
-        UiCmd::ReportFileDrop { slot } if *slot >= crate::reports::SLOTS => {
-            return Err(IpcError::Invalid("report_file"));
-        }
         UiCmd::WallpaperChunk { offset, data } => {
             short(
                 data,
@@ -1316,14 +1196,6 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
             )?;
             if *offset > crate::ui::wallpaper::MAX_BYTES {
                 return Err(IpcError::Invalid("wallpaper"));
-            }
-        }
-        UiCmd::AnswersSeen { ids } => {
-            if ids.len() > 32 {
-                return Err(IpcError::Invalid("ids"));
-            }
-            for id in ids {
-                short(id, 64, "ids")?;
             }
         }
         _ => {}
@@ -1564,7 +1436,6 @@ pub enum ToUi<'a> {
         on: bool,
         height: f64,
     },
-    Update(crate::update::View),
     /// Блокировка рекламы: настройки, списки, счётчик за всё время.
     Adblock(crate::adblock::View<'a>),
     /// Заблокировано на странице вкладки (и всего).
@@ -1572,18 +1443,6 @@ pub enum ToUi<'a> {
         id: u64,
         count: u32,
         total: u64,
-    },
-    /// Прокси вкладок: кнопка на панели и её окошко.
-    Proxy(crate::net::View<'a>),
-    /// Список изменений для «Что нового»; `error` — не удалось скачать.
-    UpdateNotes {
-        which: crate::update::NotesWhich,
-        from: Option<String>,
-        to: String,
-        /// Страница релиза `to` — «На GitHub».
-        page: String,
-        sections: Vec<crate::update::NotesSection>,
-        error: String,
     },
     Translate(crate::translate::View<'a>),
     /// Снимок страницы под окном (или «убрать снимок»).
@@ -1635,31 +1494,6 @@ pub enum ToUi<'a> {
         id: u64,
         x: f64,
         y: f64,
-    },
-    /// Сколько байт журнала уйдёт с «Сообщить о проблеме» и есть ли в нём журнал WARP.
-    ReportInfo {
-        log: usize,
-        warp: bool,
-    },
-    /// Строки WARP из журнала — в буфер обмена.
-    WarpLog {
-        text: String,
-    },
-    /// «Сообщить о проблеме» отправлен (`done`: форму можно очистить) или нет.
-    Reported {
-        done: bool,
-    },
-    /// Свои сообщения разработчику и ответы на них, новые сверху.
-    Answers {
-        items: Vec<crate::reports::answers::View>,
-        /// Пришёл ответ, которого ещё не видели (не при запуске): сказать об этом.
-        fresh: bool,
-    },
-    /// Ответ на кусок файла: сколько байт файла уже на диске или почему он не принят.
-    ReportFile {
-        slot: usize,
-        size: u64,
-        error: Option<&'a str>,
     },
     /// Ответ на кусок картинки фона (`size` — сколько байт на диске) или на
     /// `wallpaper_commit` (`done`); `error` — почему картинка не принята.
@@ -1720,11 +1554,6 @@ pub enum ToUi<'a> {
         entries: Vec<crate::storage::passwords::EntrySummary>,
         error: Option<String>,
     },
-    /// Откуда можно перенести пароли (ответ на `password_sources`).
-    PasswordSources {
-        request: u64,
-        sources: Vec<crate::storage::passwords::browsers::SourceInfo>,
-    },
     /// Записи для страницы истории: ответ на `history` с теми же `q` и `offset`.
     History {
         q: &'a str,
@@ -1776,14 +1605,11 @@ impl ToUi<'_> {
             | Self::Installed { .. }
             | Self::Downloads { .. }
             | Self::DownloadProgress { .. }
-            | Self::Update(_)
             | Self::Adblock(_)
             | Self::Blocked { .. }
-            | Self::Proxy(_)
             | Self::Translate(_)
             | Self::Permissions { .. }
-            | Self::AiLook(_)
-            | Self::Answers { .. } => true,
+            | Self::AiLook(_) => true,
             Self::PasswordState { global, .. } => *global,
             #[cfg(windows)]
             Self::Extensions { .. } | Self::ExtensionInstallState { .. } => true,
@@ -1908,18 +1734,6 @@ mod tests {
             Ok(UiCmd::DownloadDrag { id: 4 })
         ));
         assert!(parse(r#"{"cmd":"download_drag","path":"C:\\Windows\\win.ini"}"#).is_err());
-        // Откуда качать обновление, решает Rust: у команды нет полей.
-        assert!(matches!(
-            parse(r#"{"cmd":"update_install"}"#),
-            Ok(UiCmd::UpdateInstall)
-        ));
-        assert!(matches!(
-            parse(r#"{"cmd":"update_notes","which":"next"}"#),
-            Ok(UiCmd::UpdateNotes {
-                which: crate::update::NotesWhich::Next
-            })
-        ));
-        assert!(parse(r#"{"cmd":"update_notes","which":"https://example.com"}"#).is_err());
         assert!(
             parse(r#"{"cmd":"layout","content":{"x":0,"y":0,"w":-5,"h":10},"ai":null}"#).is_err()
         );
@@ -2641,91 +2455,6 @@ mod tests {
     }
 
     #[test]
-    fn parses_bug_report() {
-        assert!(matches!(
-            parse(r#"{"cmd":"report","text":"вкладка не грузится","log":true}"#),
-            Ok(UiCmd::Report { text, log: true, files }) if text == "вкладка не грузится" && files.is_empty()
-        ));
-        assert!(matches!(
-            parse(r#"{"cmd":"report_info"}"#),
-            Ok(UiCmd::ReportInfo)
-        ));
-        // Журнал читает Rust: интерфейс передаёт только «приложить или нет».
-        assert!(parse(r#"{"cmd":"report","text":"x"}"#).is_err());
-        assert!(parse(r#"{"cmd":"report","text":"x","log":"C:\\axiom.log"}"#).is_err());
-        let empty = parse(r#"{"cmd":"report","text":"  \n ","log":false}"#);
-        assert!(matches!(&empty, Err(e) if e.user_text() == Some("Опишите, что не работает")));
-        let long = format!(
-            r#"{{"cmd":"report","text":"{}","log":false}}"#,
-            "a".repeat(crate::reports::MAX_USER_TEXT + 1)
-        );
-        assert!(matches!(parse(&long), Err(e) if e.user_text() == Some("Слишком длинный текст")));
-        let out = serde_json::to_string(&ToUi::Reported { done: true }).unwrap_or_default();
-        assert_eq!(out, r#"{"type":"reported","done":true}"#);
-    }
-
-    #[test]
-    fn parses_report_files() {
-        assert!(matches!(
-            parse(r#"{"cmd":"report","text":"x","log":false,"files":[{"slot":3,"name":"снимок.png"},{"slot":0,"name":"a.mp4"}]}"#),
-            Ok(UiCmd::Report { files, .. }) if files == [
-                ReportAttachment { slot: 3, name: "снимок.png".into() },
-                ReportAttachment { slot: 0, name: "a.mp4".into() },
-            ]
-        ));
-        // Одно место дважды, место за пределами и путь вместо имени не проходят.
-        assert!(parse(r#"{"cmd":"report","text":"x","log":false,"files":[{"slot":1,"name":"a"},{"slot":1,"name":"b"}]}"#).is_err());
-        assert!(
-            parse(r#"{"cmd":"report","text":"x","log":false,"files":[{"slot":64,"name":"a"}]}"#)
-                .is_err()
-        );
-        assert!(
-            parse(r#"{"cmd":"report","text":"x","log":false,"files":[{"slot":1,"path":"C:\\a"}]}"#)
-                .is_err()
-        );
-        let many: Vec<String> = (0..=crate::reports::MAX_FILES)
-            .map(|i| format!(r#"{{"slot":{i},"name":"f"}}"#))
-            .collect();
-        let many = format!(
-            r#"{{"cmd":"report","text":"x","log":false,"files":[{}]}}"#,
-            many.join(",")
-        );
-        assert!(parse(&many).is_err());
-
-        assert!(matches!(
-            parse(r#"{"cmd":"report_file","slot":2,"offset":0,"data":"iVBORw0KGgo="}"#),
-            Ok(UiCmd::ReportFile { slot: 2, offset: 0, data }) if data == "iVBORw0KGgo="
-        ));
-        // Полный кусок в base64 влезает и в проверку, и в предел сообщения.
-        let full = format!(
-            r#"{{"cmd":"report_file","slot":63,"offset":1048576,"data":"{}"}}"#,
-            "A".repeat(crate::reports::MAX_CHUNK.div_ceil(3) * 4)
-        );
-        assert!(parse(&full).is_ok());
-        let over = format!(
-            r#"{{"cmd":"report_file","slot":1,"offset":0,"data":"{}"}}"#,
-            "A".repeat(crate::reports::MAX_CHUNK.div_ceil(3) * 4 + 4)
-        );
-        assert!(parse(&over).is_err());
-        assert!(parse(r#"{"cmd":"report_file","slot":64,"offset":0,"data":""}"#).is_err());
-        assert!(matches!(
-            parse(r#"{"cmd":"report_file_drop","slot":5}"#),
-            Ok(UiCmd::ReportFileDrop { slot: 5 })
-        ));
-        assert!(parse(r#"{"cmd":"report_file_drop","slot":99}"#).is_err());
-        let out = serde_json::to_string(&ToUi::ReportFile {
-            slot: 2,
-            size: 10,
-            error: None,
-        })
-        .unwrap_or_default();
-        assert_eq!(
-            out,
-            r#"{"type":"report_file","slot":2,"size":10,"error":null}"#
-        );
-    }
-
-    #[test]
     fn parses_wallpaper() {
         assert!(matches!(
             parse(r#"{"cmd":"wallpaper_chunk","offset":0,"data":"/9j/"}"#),
@@ -2757,51 +2486,6 @@ mod tests {
     }
 
     #[test]
-    fn crash_reports_setting_is_optional() {
-        let save = |extra: &str| match parse(&format!(
-            r#"{{"cmd":"save_settings","settings":{{"appearance":{{}},"double_search":true,"proxy":"","sleep_minutes":5,"live_tabs":3{extra}}}}}"#
-        )) {
-            Ok(UiCmd::SaveSettings { settings }) => Some(settings.crash_reports),
-            _ => None,
-        };
-        assert_eq!(save(""), Some(None));
-        assert_eq!(save(r#","crash_reports":false"#), Some(Some(false)));
-        let mut s = crate::settings::Settings::default();
-        assert!(s.crash_reports, "по умолчанию включено");
-        if let Ok(UiCmd::SaveSettings { settings }) = parse(
-            r#"{"cmd":"save_settings","settings":{"appearance":{},"double_search":true,"proxy":"","sleep_minutes":5,"live_tabs":3,"crash_reports":false}}"#,
-        ) {
-            s.apply(settings);
-        }
-        assert!(!s.crash_reports);
-    }
-
-    #[test]
-    fn usage_stats_setting_is_optional() {
-        let parse_in = |extra: &str| match parse(&format!(
-            r#"{{"cmd":"save_settings","settings":{{"appearance":{{}},"double_search":true,"proxy":"","sleep_minutes":5,"live_tabs":3{extra}}}}}"#
-        )) {
-            Ok(UiCmd::SaveSettings { settings }) => Some(settings),
-            _ => None,
-        };
-        let mut s = crate::settings::Settings::default();
-        assert!(s.usage_stats, "по умолчанию включено");
-        if let Some(settings) = parse_in(r#","usage_stats":false"#) {
-            s.apply(settings);
-        }
-        assert!(!s.usage_stats);
-        // Интерфейс без переключателя поле не шлёт — выключенное так и остаётся.
-        if let Some(settings) = parse_in("") {
-            s.apply(settings);
-        }
-        assert!(!s.usage_stats);
-        if let Some(settings) = parse_in(r#","usage_stats":true"#) {
-            s.apply(settings);
-        }
-        assert!(s.usage_stats);
-    }
-
-    #[test]
     fn new_ai_chat_setting_is_optional() {
         let save = |extra: &str| match parse(&format!(
             r#"{{"cmd":"save_settings","settings":{{"appearance":{{}},"double_search":true,"proxy":"","sleep_minutes":5,"live_tabs":3{extra}}}}}"#
@@ -2813,33 +2497,6 @@ mod tests {
         assert_eq!(save(r#","ai_new_chat":false"#), Some(Some(false)));
         assert_eq!(save(r#","ai_new_chat":null"#), Some(None));
         assert_eq!(save(r#","ai_new_chat":"нет""#), None);
-    }
-
-    #[test]
-    fn proxy_button_and_setup() {
-        assert!(matches!(
-            parse(r#"{"cmd":"proxy","on":true}"#),
-            Ok(UiCmd::Proxy { on: true })
-        ));
-        assert!(parse(r#"{"cmd":"proxy"}"#).is_err());
-        assert!(matches!(
-            parse(r#"{"cmd":"proxy_setup"}"#),
-            Ok(UiCmd::ProxySetup)
-        ));
-        assert!(matches!(
-            parse(r#"{"cmd":"proxy_setup_cancel"}"#),
-            Ok(UiCmd::ProxySetupCancel)
-        ));
-        // Адреса прокси больше нет: старый интерфейс с ним всё равно сохраняет настройки.
-        let save = |extra: &str| {
-            parse(&format!(
-                r#"{{"cmd":"save_settings","settings":{{"appearance":{{}},"double_search":true,"sleep_minutes":5,"live_tabs":3{extra}}}}}"#
-            ))
-        };
-        assert!(matches!(
-            save(r#","proxy":"socks5://a:1","ai_proxy":"""#),
-            Ok(UiCmd::SaveSettings { .. })
-        ));
     }
 
     #[test]

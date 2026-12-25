@@ -4,7 +4,7 @@
 //! пропускают содержимое: `ExcludeClipboardContentFromMonitorProcessing`,
 //! `CanIncludeInClipboardHistory` = 0 (журнал Win+V) и `CanUploadToCloudClipboard` = 0
 //! (буфер на других устройствах). Через [`CLEAR_AFTER`] буфер очищается, если в нём
-//! всё ещё этот пароль (номер изменения буфера тот же), и при выходе из Axiom тоже.
+//! всё ещё этот пароль (номер изменения буфера тот же), и при выходе из Astra тоже.
 //!
 //! Linux: буфер GTK с текстом и пометкой `x-kde-passwordManagerHint: secret` (её
 //! понимает Klipper); через то же время очищается, если он всё ещё наш.
@@ -35,7 +35,7 @@ pub fn copy_secret(window: &Window, text: &str) -> bool {
     }
 }
 
-/// Выход из Axiom: пароль, который ещё лежит в буфере, убираем сразу.
+/// Выход из Astra: пароль, который ещё лежит в буфере, убираем сразу.
 pub fn clear_now() {
     #[cfg(windows)]
     imp::clear_now();

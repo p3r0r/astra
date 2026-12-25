@@ -16,7 +16,7 @@ const SEARCH_ENGINES = [
 
 // ---------- подмена для сайтов (те же, что в src/tabs/identity.rs) ----------
 const AGENTS = [
-  { id: 'default', name: 'Как есть', note: 'Сайты видят настоящий Axiom' },
+  { id: 'default', name: 'Как есть', note: 'Сайты видят настоящий Astra' },
   { id: 'chrome', name: 'Chrome', note: 'Google Chrome на Windows — самый частый браузер' },
   { id: 'firefox', name: 'Firefox', note: 'Firefox на Windows' },
   { id: 'safari', name: 'Safari', note: 'Safari на Mac' },
@@ -48,10 +48,6 @@ const BUG_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/avif,video/*
 
 // ---------- сайты, которые не усыпляем (как в src/tabs/sleep.rs) ----------
 const MAX_SLEEP_SITES = 200;
-// Что браузер отправляет сам и как это выключить (её же показывает приветствие).
-const PRIVACY_URL = 'https://github.com/mylifeitsbest/axiom/blob/main/PRIVACY.md';
-// Страница донатов автора. Обычная ссылка: открывается во вкладке только по нажатию (ей пользуется и update.js).
-const DONATE_URL = 'https://www.donationalerts.com/r/senzorix';
 // Сайт для списка «не усыплять» (как sleep::site в Rust): https://www.YouTube.com/watch → youtube.com.
 // Без схемы — тоже адрес, «*.» в начале — то же, что без него; одно слово (кроме localhost) — не сайт.
 function sleepSite(v) {
@@ -137,10 +133,9 @@ function createPanels(ax) {
     { id: 'memory', icon: 'cpu', title: 'Память', desc: 'Спящие вкладки не занимают ни мегабайта.' },
     { id: 'passwords', icon: 'key', title: 'Пароли', desc: 'Локальные зашифрованные контейнеры, мастер-пароль и автозаполнение без сервера.' },
     { id: 'data', icon: 'database', title: 'Данные', desc: 'Закладки и история из Chrome, Edge, Firefox и других браузеров.' },
-    { id: 'proxy', icon: 'net', title: 'WARP и прокси', desc: 'Вкладки и панель ИИ — через Cloudflare WARP или свой прокси. Включается здесь или щитом на панели.' },
     { id: 'extensions', icon: 'puzzle', title: 'Расширения', desc: 'Установка и управление расширениями Chrome и Firefox.' },
     { id: 'security', icon: 'shield', title: 'Безопасность', desc: 'Блокировка рекламы и что сайтам можно: микрофон, камера, место, уведомления и запуск приложений.' },
-    { id: 'system', icon: 'monitor', title: 'Система', desc: 'Установка, обновления и браузер по умолчанию.' },
+    { id: 'system', icon: 'monitor', title: 'Система', desc: 'Установка и браузер по умолчанию.' },
     { id: 'keys', icon: 'keyboard', title: 'Клавиши', desc: 'Привычные сочетания плюс пара своих.' },
   ];
   const LAYOUTS = [
@@ -255,7 +250,7 @@ function createPanels(ax) {
           ${row('Цвет фона', '', '<label class="cp big"><input type="color" data-key="bgColor" aria-label="Цвет фона"></label>', 'data-show="bgKind=color"')}
           ${row('Цвета градиента', 'Средний можно убрать крестиком', `<span class="cps"><label class="cp" title="Начало"><input type="color" data-key="bgFrom" aria-label="Начало градиента"></label>${colorPick('bgVia', 'Середина градиента', 'Без середины')}<label class="cp" title="Конец"><input type="color" data-key="bgTo" aria-label="Конец градиента"></label></span>`, 'data-show="bgKind=gradient"')}
           ${row('Направление', '', range('min="0" max="360" step="5" data-key="bgAngle"'), 'data-show="bgKind=gradient"')}
-          ${row('Картинка', 'Файл с компьютера. Axiom уменьшает его до размера экрана и хранит в своём профиле — в сеть картинка не уходит', `<span class="wp"><span class="wp-thumb" id="wpThumb"></span><button class="btn" data-act="wp-pick" id="wpPick">Выбрать…</button><button class="ib sm" data-act="wp-clear" id="wpClear" title="Убрать картинку" aria-label="Убрать картинку">${icon('trash')}</button><input type="file" id="wpFile" hidden accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"></span>`, 'data-show="bgKind=image" data-kw="картинка обои фото изображение wallpaper"')}
+          ${row('Картинка', 'Файл с компьютера. Astra уменьшает его до размера экрана и хранит в своём профиле — в сеть картинка не уходит', `<span class="wp"><span class="wp-thumb" id="wpThumb"></span><button class="btn" data-act="wp-pick" id="wpPick">Выбрать…</button><button class="ib sm" data-act="wp-clear" id="wpClear" title="Убрать картинку" aria-label="Убрать картинку">${icon('trash')}</button><input type="file" id="wpFile" hidden accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"></span>`, 'data-show="bgKind=image" data-kw="картинка обои фото изображение wallpaper"')}
           ${row('Затемнение', 'Фон тонет в цвете темы — текст на нём читается лучше', range('min="0" max="0.8" step="0.05" data-key="bgDim"'), 'data-show="bgKind!=theme"')}
           ${row('Фон на новой вкладке', 'Вместо свечения — сам фон, чёткий', toggle('data-key', 'bgNewtab'), 'data-show="bgKind!=theme"')}
         </div>
@@ -273,8 +268,8 @@ function createPanels(ax) {
           ${row('Значки кнопок', '', colorPick('colIcons', 'Цвет значков'), 'data-kw="цвет значков иконки кнопки"')}
         </div>
         <h4>Сайты</h4><div class="card">
-          ${row('Тема сайтов', 'Сайты получают тему Axiom: в тёмном режиме DuckDuckGo, GitHub, YouTube и другие сами становятся тёмными', '<span class="pill-v" id="siteScheme"></span>')}
-          ${row('Тёмные сайты принудительно', 'Затемняет и сайты без своей тёмной темы. Применится после перезапуска Axiom.', toggle('data-bkey', 'force_dark'), 'id="forceDarkRow"')}
+          ${row('Тема сайтов', 'Сайты получают тему Astra: в тёмном режиме DuckDuckGo, GitHub, YouTube и другие сами становятся тёмными', '<span class="pill-v" id="siteScheme"></span>')}
+          ${row('Тёмные сайты принудительно', 'Затемняет и сайты без своей тёмной темы. Применится после перезапуска Astra.', toggle('data-bkey', 'force_dark'), 'id="forceDarkRow"')}
         </div>
         <h4>Текст</h4><div class="card">
           ${row('Шрифт', '', '<select data-key="font"><option value="system">Системный</option><option value="rounded">Округлый</option><option value="mono">Моноширинный</option><option value="serif">С засечками</option><option value="custom">Свой…</option></select>')}
@@ -304,9 +299,8 @@ function createPanels(ax) {
           ${row('Кнопки навигации', 'Назад, вперёд, обновить', toggle('data-key', 'showNav'))}
           ${row('Кнопка ИИ', 'Панель открывается и по Ctrl+K', toggle('data-key', 'showAiBtn'))}
           ${row('Панель закладок', 'Под адресной строкой, видна, когда есть закладки. Ctrl+Shift+B', toggle('data-key', 'bookmarksBar'), 'data-kw="закладки избранное bookmarks панель закладок"')}
-          ${row('Кнопка прокси', 'Щит рядом с кнопкой ИИ: виден при своём прокси и при включённом WARP. Выключили WARP щитом — щит остаётся', toggle('data-key', 'showNetBtn'), 'data-kw="прокси proxy warp vpn впн cloudflare щит обход блокировок"')}
           ${row('Островок', 'Чёлка сверху: видео на других вкладках и загрузки. Выключите — чёлки не будет совсем', toggle('data-key', 'island'), 'id="islRow" data-kw="островок чёлка челка вырез dynamic island notch"')}
-          ${row('Строго по центру', 'Чёлка всегда посередине окна и не сдвигается, сколько бы ни было вкладок. Выключено — в одну строку она встаёт в свободное место после «+»', toggle('data-key', 'islandCenter'), 'id="islCenterRow" data-kw="островок чёлка по центру середина центр посередине сдвигается двигается"')}
+          ${row('Строго по центру', 'В одну строку при выключенной настройке островок стоит сразу за «+» и скрывается, если там мало места', toggle('data-key', 'islandCenter'), 'id="islCenterRow" data-kw="островок чёлка по центру середина центр посередине сдвигается двигается"')}
           ${row('Видео в островке', 'Навели мышь на чёлку — из неё вылетает видео той вкладки', toggle('data-key', 'islandVideo'), 'id="islVideoRow"')}
           ${row('Кнопка «Видео в окне»', 'В островке: видео в отдельное окошко, его можно таскать и закрыть', toggle('data-key', 'islandPip'), 'id="islPipRow"')}
           ${row('Островок при вкладках сбоку', 'Сверху — над страницей, в панели — над вкладками', '<span class="seg" data-key="islandSide"><button data-v="top">Сверху</button><button data-v="panel">В панели</button></span>', 'id="islSideRow"')}
@@ -345,23 +339,32 @@ function createPanels(ax) {
         </div>
         <div class="note">${icon('sparkles')}<span>В панели одна строка: просьбы к браузеру («открой…», «закрой вкладки…», «сделай тёмную тему») выполняет помощник, а вопросы уходят в AI Mode и продолжают начатый разговор — своё поле Google в панели спрятано. Ссылки из ответа, обычная выдача Google и другие сайты открываются в новой вкладке.</span></div>
         <h4>Помощник</h4><div class="card">
-          ${row('ИИ в помощнике', 'Помощник понимает просьбы обычными словами и делает сам: открывает сайты, переключает и закрывает вкладки, меняет настройки. Для этого вопрос и несколько подходящих настроек — а когда нужно, названия и сайты вкладок этого окна — уходят модели Groq или Cloudflare через сервер помощника. Адреса страниц, история и содержимое страниц не отправляются. Вопросы не про браузер — «что такое…», «погода в…» — на сервер помощника не уходят: их сразу получает Google AI Mode. Выключено — помощник отвечает сам, без сети, и только про настройки', toggle('data-bkey', 'helper_ai'), 'data-kw="ии помощник агент нейросеть groq cloudflare чат управлять браузером"')}
+          ${row('ИИ в помощнике', 'Помощник понимает просьбы обычными словами и делает сам: открывает сайты, переключает и закрывает вкладки, меняет настройки. Для этого вопрос и несколько подходящих настроек — а когда нужно, названия и сайты вкладок этого окна — уходят на ваш OpenAI-совместимый API (адрес, ключ и модель ниже). Выключено — помощник отвечает сам, без сети, и только про настройки', toggle('data-bkey', 'helper_ai'), 'data-kw="ии помощник агент нейросеть api чат управлять браузером"')}
+          ${row('Адрес API', 'Базовый адрес OpenAI-совместимого сервера, например https://api.openai.com. Без /v1 в конце — Astra добавит его сам. Запросы уходят только на этот адрес', '<input type="text" data-bkey="ai_api_base" placeholder="https://api.openai.com" spellcheck="false" maxlength="512">', 'data-kw="ии api адрес openai совместимый нейросеть"')}
+          ${row('Ключ API', 'Хранится в настройках на этой машине и отправляется только на адрес выше', '<input type="password" data-bkey="ai_api_key" placeholder="sk-…" spellcheck="false" maxlength="512">', 'data-kw="ии api ключ токен openai нейросеть"')}
+          ${row('Модель', 'Имя модели на вашем API, например gpt-4o-mini', '<input type="text" data-bkey="ai_model" placeholder="gpt-4o-mini" spellcheck="false" maxlength="128">', 'data-kw="ии модель gpt openai нейросеть"')}
         </div>`,
       translate: ax.translate.sectionHtml(),
       passwords: ax.passwords.sectionHtml(),
       security: ax.adblock.sectionHtml() + ax.perms.sectionHtml(),
       extensions: `
-        <div class="card" id="extUnavailable" hidden><div class="srow">Магазин расширений доступен в Axiom для Windows.</div></div>
+        <div class="card" id="extUnavailable" hidden><div class="srow">Магазин расширений доступен в Astra для Windows.</div></div>
         <div id="extWindows" hidden>
           <div class="ext-nav">
             <button type="button" class="btn primary" data-act="extension-store">${icon('puzzle')} Открыть Chrome Web Store</button>
             <button type="button" class="btn" data-act="extension-store-firefox">${icon('puzzle')} Открыть магазин Firefox</button>
           </div>
+          <div class="card">
+            <div class="srow col"><label class="sl" for="extStoreLink"><b>Установка по ссылке</b><small>В Brave откройте страницу расширения в Chrome Web Store и скопируйте её адрес.</small></label>
+              <input id="extStoreLink" type="url" maxlength="4096" placeholder="https://chromewebstore.google.com/detail/…" spellcheck="false">
+              <button type="button" class="btn" data-act="extension-install-link">Установить в Astra</button>
+            </div>
+          </div>
           <div class="ext-status" id="extStatus" role="status" hidden></div>
           <div id="extInstalled">
             <div class="card" id="extItems"></div>
             <details class="ext-dev">
-              <summary>Для разработчиков</summary>
+              <summary>Загрузка из папки</summary>
               <div class="card">
                 <div class="srow col"><label class="sl" for="extFolder"><b>Распакованное расширение</b><small>Укажите путь к папке с manifest.json.</small></label>
                   <input id="extFolder" type="text" maxlength="4096" placeholder="Путь к папке" spellcheck="false">
@@ -371,27 +374,6 @@ function createPanels(ax) {
             </details>
           </div>
         </div>`,
-      proxy: `
-        <div class="card">
-          <div class="srow col" data-kw="прокси proxy warp варп vpn впн socks socks5 usque masque cloudflare обход блокировок свой"><span class="sl"><b>Через что</b><small id="pxNote"></small></span>
-            <span class="seg" id="pxSeg"><button data-px="warp">WARP от Cloudflare</button><button data-px="custom">Свой прокси</button></span></div>
-          <label class="srow" data-kw="включить выключить warp варп прокси proxy vpn впн cloudflare щит"><span class="sl"><b id="pxSwitchName">Включить WARP</b><small id="pxStatus" role="status"></small></span><input type="checkbox" class="tg" id="pxSwitch"></label>
-          <div class="srow" id="warpKeepRow" hidden data-kw="щит кнопка прокси warp убрать спрятать панель"><span class="sl"><b>Щит на панели</b><small>WARP выключили щитом, и щит остался, чтобы им же включить WARP снова</small></span><span class="sc"><button class="btn" data-act="warp-unkeep">Убрать щит</button></span></div>
-          <div class="srow col" id="warpInstall" hidden>
-            <span class="sl"><small>Нажимая «Установить и включить», вы принимаете <button class="netc-a" data-act="warp-terms">условия Cloudflare</button> и <button class="netc-a" data-act="warp-privacy">политику конфиденциальности</button>.</small></span>
-            <button class="btn primary" data-act="warp-install">Установить и включить</button>
-          </div>
-          <div class="srow" id="warpCancel" hidden><button class="btn" data-act="warp-cancel">Отменить установку</button></div>
-          <div class="srow col" id="pxCustomRow" data-kw="свой прокси адрес socks5 http usque 18080"><span class="sl"><b>Адрес своего прокси</b><small>SOCKS5 или HTTP без логина и пароля. Например, свой usque: <code>usque socks -b 127.0.0.1 -p 18080</code></small></span>
-            <span class="inline"><input type="text" id="pxIn" placeholder="socks5://127.0.0.1:18080" spellcheck="false" maxlength="512"><button class="btn primary" data-act="px-apply">Применить</button></span></div>
-          ${row('IPv6 через WARP', 'Включите, если нужен сайт, доступный только по IPv6.', toggle('data-bkey', 'warp_ipv6'), 'id="warpV6Row" data-kw="ipv6 warp варп"')}
-        </div>
-        <h4>Сайты напрямую</h4><div class="card">
-          ${row('Не пускать через прокси', 'Эти сайты и их поддомены пойдут напрямую — полезно для российских сайтов, которые не работают через VPN. Сайт увидит ваш IP, а DNS спросит системный резолвер.', '', 'data-kw="исключения blacklist whitelist напрямую без прокси vpn russian сайты домены"')}
-          <div class="srow" data-kw="добавить сайт напрямую домен"><span class="inline"><input type="text" id="pxBypassIn" placeholder="yandex.ru" spellcheck="false" maxlength="2048"><button class="btn primary" data-act="px-bypass-add">Добавить</button></span></div>
-          <div class="ns-list" id="pxBypassList"></div>
-        </div>
-        <div class="note">${icon('net')}<span>Прокси включается и выключается здесь или щитом на панели. Выключили WARP щитом — щит остаётся на месте, выключили здесь — щит прячется. Правый клик по щиту показывает состояние подключения. Через прокси идут вкладки и панель ИИ, а остальные программы на компьютере — напрямую, как и локальная сеть (роутер, localhost). Свой прокси в первый раз подключится после перезапуска Axiom — он произойдёт сам.</span></div>`,
       memory: `
         <div class="card">
           ${row('Диспетчер задач', 'Сколько оперативной памяти и процессора занимает каждая вкладка и сам браузер. Там же — усыпить тяжёлую вкладку. Сколько занимает вкладка, видно и при наведении на неё', '<button class="btn" data-act="tasks">Открыть · Shift+Esc</button>', 'data-kw="диспетчер задач память оперативка процессор нагрузка мегабайты тормозит жрёт shift esc"')}
@@ -424,53 +406,27 @@ function createPanels(ax) {
           <div class="srow" id="refCustomRow" data-kw="свой referer адрес"><span class="inline"><input type="text" id="refCustomIn" placeholder="https://www.google.com/" spellcheck="false"><button class="btn primary" data-act="ref-custom">Применить</button></span></div>
         </div>
         <div class="note">${icon('globe')}<span id="idNote"></span></div>
-        <div class="note">${icon('lock')}<span>Пароли и входы на сайты не переносятся: браузеры шифруют их так, что прочитать их может только сам браузер. Войдите на нужные сайты один раз — Axiom предложит сохранить пароль.</span></div>`,
+        <div class="note">${icon('lock')}<span>Пароли и входы на сайты не переносятся: браузеры шифруют их так, что прочитать их может только сам браузер. Войдите на нужные сайты один раз — Astra предложит сохранить пароль.</span></div>`,
       system: `
         <h4>Запуск</h4><div class="card">
-          ${row('Восстанавливать вкладки', 'Открывать вкладки, которые были при закрытии. Выключите — Axiom начнёт с новой вкладки (закреплённые останутся). После обновления, перезапуска самим Axiom и аварийного закрытия вкладки вернутся всегда', toggle('data-bkey', 'restore_tabs'), 'data-kw="восстанавливать вкладки сессия сохранение вкладок при перезапуске запуске открывать прошлые продолжить с того же места"')}
-          ${row('Открывать развёрнутым', 'Окно Axiom при запуске — на весь экран, как бы его ни закрыли', toggle('data-bkey', 'start_maximized'), 'data-kw="развёрнутым развернуть на весь экран полноэкранный максимизировать окно при запуске размер окна"')}
+          ${row('Восстанавливать вкладки', 'Открывать вкладки, которые были при закрытии. Выключите — Astra начнёт с новой вкладки (закреплённые останутся). После обновления, перезапуска самим Astra и аварийного закрытия вкладки вернутся всегда', toggle('data-bkey', 'restore_tabs'), 'data-kw="восстанавливать вкладки сессия сохранение вкладок при перезапуске запуске открывать прошлые продолжить с того же места"')}
+          ${row('Открывать развёрнутым', 'Окно Astra при запуске — на весь экран, как бы его ни закрыли', toggle('data-bkey', 'start_maximized'), 'data-kw="развёрнутым развернуть на весь экран полноэкранный максимизировать окно при запуске размер окна"')}
         </div>
         <div class="card">
           <div class="srow" id="instRow"><span class="sl"><b>Установка</b><small id="instNote"></small></span><span class="sc"><button class="btn primary" data-act="install" id="instBtn">Установить</button></span></div>
           <div class="srow"><span class="sl"><b>Браузер по умолчанию</b><small id="defNote"></small></span><span class="sc"><button class="btn" data-act="default" id="defBtn">Открыть параметры</button></span></div>
-          ${row('Отрисовка страниц', 'Если страницы мигают, когда двигаете окно, или Axiom закрывается сам (чаще на NVIDIA). «Без DMA-BUF» и «Без ускорения» — крайние меры: страницы рисует процессор, и на видео (например, YouTube) Axiom может вылетать. После трёх вылетов подряд вернётся «Авто». Применится после перезапуска Axiom', '<select data-bkey="gpu"><option value="auto">Авто</option><option value="no_dmabuf">Без DMA-BUF (может вылетать на видео)</option><option value="no_compositing">Без ускорения (может вылетать на видео)</option><option value="off">Ничего не менять</option></select>', 'id="gpuRow" hidden data-kw="nvidia мигание видеокарта wayland hyprland dmabuf видео вылет краш youtube"')}
-          ${row('Интерфейс без видеокарты', 'Панель, вкладки и островок рисует процессор: Axiom занимает меньше оперативной памяти. Страницы по-прежнему рисует видеокарта. Анимации интерфейса могут стать менее плавными. Применится после перезапуска Axiom', toggle('data-bkey', 'ui_cpu'), 'id="uiCpuRow" hidden data-kw="память оперативка озу ram видеокарта gpu ускорение интерфейс"')}
-        </div>
-        <div class="card">
-          <div class="srow" id="updRow"><span class="sl"><b>Обновления</b><small id="updNote"></small></span><span class="sc"><button class="btn ghost" data-act="notes" id="notesSet">Что нового</button><button class="btn" data-act="update" id="updSet">Проверить</button></span></div>
-          ${row('Проверять автоматически', 'Раз в несколько часов Axiom узнаёт у GitHub номер последней версии', toggle('data-bkey', 'check_updates'))}
-          ${row('Бета-версии', 'Исправления и новинки сразу, не дожидаясь выхода версии. Возможны ошибки. Выключите — со следующей версии вернётесь на обычные', toggle('data-bkey', 'beta'), 'id="betaRow" hidden data-kw="бета тест beta ранние сборки"')}
-          <div class="srow" id="betaApplyRow" hidden data-kw="бета тест beta ранние сборки заявка закрытая"><span class="sl"><b>Бета-тест</b><small id="betaNote"></small></span><span class="sc"><button class="btn" data-act="beta-open" id="betaOpen">Подать заявку</button></span></div>
-          <div class="bug-box beta-box" id="betaBox" hidden>
-            <input type="text" id="betaContact" maxlength="200" spellcheck="false" placeholder="Как с вами связаться: ник в Telegram или почта">
-            <textarea id="betaAbout" maxlength="2000" placeholder="Пара слов о себе: чем пользуетесь, что хотите проверять (необязательно)"></textarea>
-            <div class="btns"><button class="btn primary" data-act="beta-send" id="betaSend">Отправить заявку</button><button class="btn ghost" data-act="beta-cancel">Отмена</button><small class="bug-hint">Заявку прочитает разработчик. Одобрят — бета включится сама</small></div>
-          </div>
-        </div>
-        <div class="card">
-          ${row('Статистика использования', 'Раз в час Axiom сообщает разработчику номер версии, систему и запускали ли его сегодня, на этой неделе, в этом месяце. Без адресов, истории и номера браузера — по этим данным не узнать, кто вы', toggle('data-bkey', 'usage_stats'), 'data-kw="статистика телеметрия пинг счётчик приватность конфиденциальность данные"')}
-          ${row('Что отправляет Axiom', 'Всё, что браузер отправляет сам, куда и как это выключить', '<button class="btn" data-act="privacy">Политика конфиденциальности</button>', 'data-kw="приватность конфиденциальность политика данные privacy телеметрия"')}
-          ${row('Отправлять отчёты об ошибках', 'Автоматически отправлять разработчику отчёт, если Axiom вылетит. Без адресов страниц и личных данных.', toggle('data-bkey', 'crash_reports'), 'data-kw="отчёт ошибка вылет краш crash баг падение"')}
-          <div class="srow" data-kw="баг ошибка отчёт проблема жалоба не работает ответ разработчика сообщения скриншот снимок экрана фото видео файл"><span class="sl"><b>Сообщить о проблеме</b><small>Что-то сломалось или ведёт себя странно — расскажите, это уйдёт разработчику</small></span><span class="sc"><button class="btn" data-act="bug-open" id="bugOpen">Сообщить о проблеме</button></span></div>
-          <div class="bug-box" id="bugBox" hidden>
-            <textarea id="bugText" maxlength="4000" placeholder="Что не работает?"></textarea>
-            <div class="bug-files" id="bugFiles" hidden></div>
-            <div class="bug-attach"><button class="btn" data-act="bug-attach">${icon('clip')}Приложить файлы</button><small id="bugFilesNote">Снимки экрана, фото, видео, текст — до ${BUG_MAX_FILES} файлов и ${BUG_MAX_MB} МБ. Можно перетащить сюда или вставить снимок через Ctrl+V</small></div>
-            <input type="file" id="bugPick" multiple hidden accept="${BUG_ACCEPT}">
-            <label class="bug-log"><input type="checkbox" class="tg" id="bugLog" checked><span class="sl"><b>Приложить журнал</b><small id="bugLogNote">Последние записи Axiom о его работе</small></span></label>
-            <div class="btns"><button class="btn primary" data-act="bug-send" id="bugSend">Отправить</button><button class="btn ghost" data-act="bug-cancel">Отмена</button><small class="bug-hint">Если разработчик ответит, ответ появится здесь же, в Axiom</small></div>
-          </div>
-          <div class="msgs" id="msgList" hidden></div>
+          ${row('Отрисовка страниц', 'Если страницы мигают, когда двигаете окно, или Astra закрывается сам (чаще на NVIDIA). «Без DMA-BUF» и «Без ускорения» — крайние меры: страницы рисует процессор, и на видео (например, YouTube) Astra может вылетать. После трёх вылетов подряд вернётся «Авто». Применится после перезапуска Astra', '<select data-bkey="gpu"><option value="auto">Авто</option><option value="no_dmabuf">Без DMA-BUF (может вылетать на видео)</option><option value="no_compositing">Без ускорения (может вылетать на видео)</option><option value="off">Ничего не менять</option></select>', 'id="gpuRow" hidden data-kw="nvidia мигание видеокарта wayland hyprland dmabuf видео вылет краш youtube"')}
+          ${row('Интерфейс без видеокарты', 'Панель, вкладки и островок рисует процессор: Astra занимает меньше оперативной памяти. Страницы по-прежнему рисует видеокарта. Анимации интерфейса могут стать менее плавными. Применится после перезапуска Astra', toggle('data-bkey', 'ui_cpu'), 'id="uiCpuRow" hidden data-kw="память оперативка озу ram видеокарта gpu ускорение интерфейс"')}
         </div>
         <div class="note">${icon('monitor')}<span id="sysNote"></span></div>
-        <div class="about" data-kw="поддержать автора донат донейшен donationalerts помочь деньги спасибо задонатить"><span class="about-logo">${logoSvg(44, 'about')}</span><span class="about-t"><b>Axiom</b><small id="verNote"></small></span><button class="btn donate" data-act="donate" title="Axiom бесплатный. Нравится — поддержите автора на DonationAlerts">${icon('heart')}Поддержать автора</button></div>`,
+        <div class="about" data-kw="версия о программе"><span class="about-logo">${logoSvg(44, 'about')}</span><span class="about-t"><b>Astra</b><small id="verNote"></small></span></div>`,
       helper: helper.sectionHtml(),
       keys: `<div class="card keys">${KEYS.map(([k, v]) => `<div class="krow"><span>${v}</span><span>${kbd(k)}</span></div>`).join('')}</div>`,
     };
 
     sheet.innerHTML = `<div class="sheet-card">
       <nav class="snav">
-        <div class="snav-head">${logoSvg(30, 'nav')}<span><b>Настройки</b><small>Axiom</small></span></div>
+        <div class="snav-head">${logoSvg(30, 'nav')}<span><b>Настройки</b><small>Astra</small></span></div>
         <label class="sfind">${icon('search')}<input id="setFind" type="text" placeholder="Найти настройку" spellcheck="false"></label>
         ${SECTIONS.map((s) => `<button class="snav-b" data-sec="${s.id}">${icon(s.icon)}<span>${s.title}</span></button>`).join('')}
         <span class="grow"></span>
@@ -531,7 +487,7 @@ function createPanels(ax) {
   }
 
   function sync() {
-    if (built) { syncScope(sheet); renderMsgs(); }
+    if (built) { syncScope(sheet); }
     if (onb.classList.contains('on')) syncScope(onb);
     const ds = document.getElementById('dsBtn');
     if (ds) {
@@ -544,14 +500,13 @@ function createPanels(ax) {
       if (section === 'extensions') syncExtensions();
       syncHistoryNote();
       $('#instRow').hidden = !sys.can_install;
-      $('#instNote').textContent = sys.installed ? 'Установлен в профиль пользователя, есть в меню «Пуск»' : 'Сейчас запущена переносная копия. Установка скопирует Axiom в профиль и добавит в «Пуск».';
+      $('#instNote').textContent = sys.installed ? 'Установлен в профиль пользователя, есть в меню «Пуск»' : 'Сейчас запущена переносная копия. Установка скопирует Astra в профиль и добавит в «Пуск».';
       $('#instBtn').textContent = sys.installed ? 'Обновить регистрацию' : 'Установить';
-      $('#defNote').textContent = sys.default_browser ? 'Axiom — браузер по умолчанию' : 'Сейчас по умолчанию другой браузер';
+      $('#defNote').textContent = sys.default_browser ? 'Astra — браузер по умолчанию' : 'Сейчас по умолчанию другой браузер';
       $('#defBtn').textContent = win ? 'Открыть параметры' : 'Сделать основным';
       $('#sysNote').textContent = win
-        ? 'Windows не разрешает программам самим становиться браузером по умолчанию: Axiom откроет нужную страницу параметров, там достаточно выбрать Axiom.'
-        : 'Axiom установлен пакетом (apt или pacman) и обновляется вместе с системой. Браузер по умолчанию меняется через xdg-settings.';
-      syncUpdate(sys);
+        ? 'Windows не разрешает программам самим становиться браузером по умолчанию: Astra откроет нужную страницу параметров, там достаточно выбрать Astra.'
+        : 'Astra установлен пакетом (apt или pacman) и обновляется вместе с системой. Браузер по умолчанию меняется через xdg-settings.';
       $('#verNote').textContent = `Версия ${sys.version || ''} · Rust + ${win ? 'WebView2' : sys.platform === 'linux' ? 'WebKitGTK' : 'WebKit'}`;
       syncImportList(sys.browsers || []);
       const pv = $('#pvw');
@@ -594,8 +549,8 @@ function createPanels(ax) {
     $('#betaRow').hidden = !u?.beta_available || access !== 'approved';
     $('#betaApplyRow').hidden = !u?.beta_available || access === 'approved';
     $('#betaNote').textContent = {
-      none: 'Бета-версии — по заявке. Подайте её. После одобрения Axiom предложит установить бету',
-      pending: 'Заявка отправлена и ждёт решения. После одобрения Axiom предложит установить бету',
+      none: 'Бета-версии — по заявке. Подайте её. После одобрения Astra предложит установить бету',
+      pending: 'Заявка отправлена и ждёт решения. После одобрения Astra предложит установить бету',
       rejected: 'Заявку отклонили. Можно подать снова',
       revoked: 'Доступ к бета-тесту отозван',
     }[access] || '';
@@ -969,8 +924,8 @@ function createPanels(ax) {
     $('#refRow', box).hidden = !spoof;
     $('#refCustomRow', box).hidden = !spoof || !ref.custom;
     $('#idNote', box).textContent = spoof
-      ? 'Только для вкладок: панель ИИ и сам Axiom не меняются. Новые запросы идут с подменой сразу, открытые страницы получат новый User-Agent после обновления. Если сайт перестал пускать или показывать картинки — верните «Как есть».'
-      : 'Только для вкладок: панель ИИ и сам Axiom не меняются. Открытые страницы получат новый User-Agent после обновления.';
+      ? 'Только для вкладок: панель ИИ и сам Astra не меняются. Новые запросы идут с подменой сразу, открытые страницы получат новый User-Agent после обновления. Если сайт перестал пускать или показывать картинки — верните «Как есть».'
+      : 'Только для вкладок: панель ИИ и сам Astra не меняются. Открытые страницы получат новый User-Agent после обновления.';
     for (const [id, v] of [['uaCustomIn', B.user_agent_custom], ['refCustomIn', B.referer_custom]]) {
       const input = $(`#${id}`, box);
       if (document.activeElement !== input && !input.classList.contains('bad')) input.value = v || '';
@@ -1095,8 +1050,8 @@ function createPanels(ax) {
       ax.B[el.dataset.bkey] = el.dataset.bkey === 'live_tabs' ? rangeToLive(v) : v;
       ax.saveSettings();
       ax.refresh();
-      if (el.dataset.bkey === 'gpu' && (el.value === 'no_dmabuf' || el.value === 'no_compositing')) ax.toast('Перезапустите Axiom, чтобы применить. Начнёт вылетать на видео — верните «Авто»');
-      else if (['force_dark', 'gpu', 'ui_cpu'].includes(el.dataset.bkey)) ax.toast('Перезапустите Axiom, чтобы применить');
+      if (el.dataset.bkey === 'gpu' && (el.value === 'no_dmabuf' || el.value === 'no_compositing')) ax.toast('Перезапустите Astra, чтобы применить. Начнёт вылетать на видео — верните «Авто»');
+      else if (['force_dark', 'gpu', 'ui_cpu'].includes(el.dataset.bkey)) ax.toast('Перезапустите Astra, чтобы применить');
     }
   }
 
@@ -1145,6 +1100,12 @@ function createPanels(ax) {
       case 'extension-store-firefox':
         ax.send({ cmd: 'new_tab', input: 'https://addons.mozilla.org/ru/firefox/extensions/' });
         break;
+      case 'extension-install-link': {
+        const input = $('#extStoreLink', sheet);
+        if (input.value.trim()) ax.send({ cmd: 'extension_install_link', url: input.value.trim() });
+        else input.focus();
+        break;
+      }
       case 'extension-load': {
         const input = $('#extFolder', sheet);
         if (input.value.trim()) requestExtensions({ cmd: 'extension_load', folder: input.value.trim() });
@@ -1189,8 +1150,6 @@ function createPanels(ax) {
       case 'downloads': ax.openDownloads(); break;
       case 'dl-dir': ax.send({ cmd: 'downloads_folder_pick' }); break;
       case 'dl-dir-reset': ax.send({ cmd: 'downloads_folder_reset' }); break;
-      case 'privacy': ax.send({ cmd: 'new_tab', input: PRIVACY_URL }); close(); break;
-      case 'donate': ax.send({ cmd: 'new_tab', input: DONATE_URL }); close(); break;
       case 'beta-open': { const box = $('#betaBox'); box.hidden = !box.hidden; if (!box.hidden) $('#betaContact').focus(); break; }
       case 'beta-cancel': $('#betaBox').hidden = true; break;
       case 'beta-send': {
@@ -1230,7 +1189,7 @@ function createPanels(ax) {
     if ($('#bugSend').classList.contains('busy')) return;
     if (!text) { ax.toast('Опишите, что не работает'); input.focus(); return; }
     $('#bugSend').classList.add('busy');
-    // Файлы ещё переписываются в Axiom — отчёт уйдёт, как только они допишутся.
+    // Файлы ещё переписываются в Astra — отчёт уйдёт, как только они допишутся.
     if (bugFiles.some((f) => f.state === 'wait' || f.state === 'copy')) { bugSendLater = true; return; }
     const files = bugFiles.filter((f) => f.state === 'ok').map((f) => ({ slot: f.slot, name: f.name }));
     ax.send({ cmd: 'report', text, log: $('#bugLog').checked, files });
@@ -1355,7 +1314,7 @@ function createPanels(ax) {
         <span class="nm"><b title="${esc(f.name)}">${esc(f.name)}</b><small></small></span>
         <button class="ib sm" data-act="bug-unattach" data-slot="${f.slot}" title="Убрать">${icon('x')}</button>
         <span class="bar"><i></i></span></div>`).join('')
-      + (bugFiles.length ? '<p class="bug-files-note">У фото и видео Axiom уберёт место съёмки и данные камеры. То, что видно на самом снимке, уйдёт как есть.</p>' : '');
+      + (bugFiles.length ? '<p class="bug-files-note">У фото и видео Astra уберёт место съёмки и данные камеры. То, что видно на самом снимке, уйдёт как есть.</p>' : '');
     for (const f of bugFiles) renderBugFile(f);
     const note = $('#bugFilesNote');
     if (note) {
@@ -1407,7 +1366,7 @@ function createPanels(ax) {
     const n = Math.max(0, +m.log || 0);
     // Журнал WARP Rust прикладывает сам, если WARP включали недавно.
     note.textContent = n
-      ? `${size(n)} — последние записи Axiom о его работе${m.warp ? ' и журнал WARP' : ''}, без адресов страниц и личных данных`
+      ? `${size(n)} — последние записи Astra о его работе${m.warp ? ' и журнал WARP' : ''}, без адресов страниц и личных данных`
       : 'Журнал пока пуст';
   }
   // «Написать ещё» из ответа разработчика: открыть форму, когда откроются настройки.
@@ -1481,8 +1440,8 @@ function createPanels(ax) {
       : s === 'absent' ? 'Выключен. Для первого подключения установите WARP'
       : s === 'installing' ? 'Установка WARP…'
       : s === 'unset' ? 'Впишите адрес своего прокси ниже'
-      : s === 'restarting' ? 'Axiom перезапускается, чтобы подключить прокси'
-      : s === 'restart' ? 'Перезапустите Axiom, чтобы подключить прокси'
+      : s === 'restarting' ? 'Astra перезапускается, чтобы подключить прокси'
+      : s === 'restart' ? 'Перезапустите Astra, чтобы подключить прокси'
       : !PX.on ? 'Выключен: вкладки идут напрямую'
       : s === 'up' ? `Включён: вкладки и панель ИИ идут через ${via}`
       : s === 'down' ? (warp ? 'Включён, но не подключается — страницы не открываются' : 'Включён, но прокси не отвечает — страницы не открываются')
@@ -1624,13 +1583,12 @@ function createPanels(ax) {
         return `<div class="srow imp-row">${mark(b)}<span class="sl"><b>${esc(b.name)}</b>${sub}</span>
           <span class="sc"><button class="btn${i === 0 ? ' primary' : ''}${importState.busy === b.id ? ' busy' : ''}" data-act="import" data-browser="${esc(b.id)}">Перенести</button></span></div>`;
       }).join('')
-      : `<div class="srow"><span class="sl"><b>Других браузеров не нашлось</b><small>Axiom переносит закладки и историю из Chrome, Edge, Яндекс Браузера, Opera, Brave, Vivaldi, Firefox и Zen.</small></span></div>`;
+      : `<div class="srow"><span class="sl"><b>Других браузеров не нашлось</b><small>Astra переносит закладки и историю из Chrome, Edge, Яндекс Браузера, Opera, Brave, Vivaldi, Firefox и Zen.</small></span></div>`;
   }
 
   function bindSheet() {
     sheet.addEventListener('input', onInput);
     sheet.addEventListener('click', onClick);
-    bindBugFiles();
     sheet.addEventListener('keydown', (e) => {
       if (e.target.id === 'seCustomIn' && e.key === 'Enter') applyCustomSearch();
       // Enter в «Найти настройку» — тот же вопрос помощнику.
@@ -1811,7 +1769,7 @@ function createPanels(ax) {
       <div class="onb-card">
         <section class="step" data-step="hello">
           <div class="onb-logo">${logoSvg(112, 'onb', true)}</div>
-          <h1>Axiom</h1>
+          <h1>Astra</h1>
           <p class="lead">Лёгкий браузер. Минимум памяти, никакого лишнего шума<br>и ИИ на расстоянии одного сочетания клавиш.</p>
           <div class="onb-actions"><button class="btn primary big" data-onb="next">Начать ${icon('arrowR')}</button></div>
         </section>
@@ -1840,7 +1798,7 @@ function createPanels(ax) {
         <section class="step" data-step="system">
           <div class="step-ic">${icon('monitor')}</div>
           <h2>Сделать основным?</h2>
-          <p class="lead">Ссылки из Telegram, почты и других программ будут открываться в Axiom.</p>
+          <p class="lead">Ссылки из Telegram, почты и других программ будут открываться в Astra.</p>
           <div class="card onb-cardw">
             <div class="srow" id="onbInstRow"><span class="sl"><b>Установить в систему</b><small id="onbInst"></small></span><span class="sc"><button class="btn primary" data-act="install" id="onbInstBtn">Установить</button></span></div>
             <div class="srow"><span class="sl"><b>Браузер по умолчанию</b><small id="onbDef"></small></span><span class="sc"><button class="btn" data-act="default" id="onbDefBtn">Выбрать</button></span></div>
@@ -1848,16 +1806,12 @@ function createPanels(ax) {
         </section>
         <section class="step" data-step="privacy">
           <div class="step-ic">${icon('shield')}</div>
-          <h2>Что Axiom отправляет</h2>
-          <p class="lead">Ваши страницы, история и закладки остаются на компьютере. Сам Axiom отправляет только это — и всё можно выключить.</p>
+          <h2>Что Astra отправляет</h2>
+          <p class="lead">История и закладки остаются на компьютере. Здесь можно отключить сетевые запросы для поисковых подсказок и обновления фильтров рекламы.</p>
           <div class="card onb-cardw">
-            ${row('Статистика использования', 'Раз в час: версия, система и запускали ли Axiom сегодня. Без адресов и номера браузера', toggle('data-bkey', 'usage_stats'))}
-            ${row('Отчёты об ошибках', 'Если Axiom вылетит: что сломалось и конец журнала, без адресов страниц', toggle('data-bkey', 'crash_reports'))}
-            ${row('Проверять обновления', 'Раз в несколько часов Axiom узнаёт у GitHub номер последней версии', toggle('data-bkey', 'check_updates'))}
             ${row('Подсказки поиска', 'Пока вы набираете запрос, текст уходит в выбранную поисковую систему — она подсказывает популярные запросы', toggle('data-bkey', 'search_suggest'))}
-            ${row('Списки фильтров рекламы', 'Раз в 4 дня Axiom скачивает свежие EasyList и RuAdList — только сами списки, ничего о вас', toggle('data-bkey', 'adblock_updates'))}
+            ${row('Списки фильтров рекламы', 'Раз в 4 дня Astra скачивает свежие EasyList и RuAdList — только сами списки, ничего о вас', toggle('data-bkey', 'adblock_updates'))}
           </div>
-          <p class="onb-small">Подробно — в Настройки → Система → «Политика конфиденциальности»</p>
         </section>
         <section class="step" data-step="done">
           <div class="done-mark">${icon('check')}</div>
@@ -1916,14 +1870,14 @@ function createPanels(ax) {
     const sys = ax.system();
     const win = sys.platform === 'windows';
     $('#onbInstRow').hidden = !sys.can_install;
-    $('#onbInst').textContent = sys.installed ? 'Готово: Axiom в профиле и в меню «Пуск»' : 'Скопирует Axiom в профиль и добавит в меню «Пуск»';
+    $('#onbInst').textContent = sys.installed ? 'Готово: Astra в профиле и в меню «Пуск»' : 'Скопирует Astra в профиль и добавит в меню «Пуск»';
     const btn = $('#onbInstBtn');
     btn.classList.remove('busy');
     btn.innerHTML = sys.installed ? `${icon('check')} Установлен` : 'Установить';
     btn.disabled = !!sys.installed;
     $('#onbDef').textContent = sys.default_browser
-      ? 'Axiom уже браузер по умолчанию'
-      : win ? 'Windows откроет параметры — выберите там Axiom' : 'Одна кнопка — и ссылки откроются в Axiom';
+      ? 'Astra уже браузер по умолчанию'
+      : win ? 'Windows откроет параметры — выберите там Astra' : 'Одна кнопка — и ссылки откроются в Astra';
     $('#onbDefBtn').textContent = win ? 'Выбрать' : 'Сделать основным';
   }
   function syncOnbImport() {
@@ -1933,7 +1887,7 @@ function createPanels(ax) {
     const one = list.length === 1 ? list[0] : null;
     $('#onbImpTitle').textContent = !list.length ? 'Других браузеров не нашлось'
       : one ? `Перенести из ${one.from}?` : 'Откуда перенести?';
-    $('#onbImpLead').textContent = !list.length ? 'Начнём с чистого листа: закладки и история появятся сами, пока вы пользуетесь Axiom.'
+    $('#onbImpLead').textContent = !list.length ? 'Начнём с чистого листа: закладки и история появятся сами, пока вы пользуетесь Astra.'
       : one ? 'Закладки и история переедут за пару секунд. Браузер можно не закрывать.'
         : 'Нашли несколько браузеров — выберите, где ваши закладки. Браузер можно не закрывать.';
     const pick = $('#onbPick');
@@ -1967,7 +1921,7 @@ function createPanels(ax) {
   }
   function onInstalled(m) {
     $$('[data-act=install]').forEach((b) => b.classList.remove('busy'));
-    ax.toast(m.ok ? 'Axiom установлен' : `Не удалось установить: ${m.error}`);
+    ax.toast(m.ok ? 'Astra установлен' : `Не удалось установить: ${m.error}`);
   }
   // Только для разработки (#import:браузер): начать перенос, когда придёт список браузеров.
   let pendingImport = '';

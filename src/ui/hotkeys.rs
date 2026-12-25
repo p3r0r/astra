@@ -53,7 +53,7 @@ pub enum Hotkey {
     Print,
     /// Ctrl+M: выключить или включить звук вкладки.
     Mute,
-    /// Shift+Esc: диспетчер задач Axiom (вместо окошка WebView2).
+    /// Shift+Esc: диспетчер задач Astra (вместо окошка WebView2).
     TaskManager,
     /// Ctrl+= (Ctrl++), Ctrl+− и Ctrl+0: масштаб страницы.
     ZoomIn,

@@ -377,10 +377,16 @@ function createHistory(ax) {
 
   // ---------- снаружи ----------
   // `on` — активна вкладка истории `id`. Открыли её — свежий список и курсор в поиске.
-  function render(on, id) {
+  function render(on, id, hasHistoryTab) {
     if (!on) {
       if (shown) toggleClear(false);
       shown = false;
+      if (!hasHistoryTab && tabId !== null) {
+        clearTimeout(searchTimer);
+        waiting = null;
+        tabId = null;
+        resetList();
+      }
       return;
     }
     if (shown && id === tabId) return;

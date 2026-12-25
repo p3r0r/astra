@@ -1,4 +1,4 @@
-// Axiom: chrome.history на страницах расширения — история самого браузера, а не движка
+// Astra: chrome.history на страницах расширения — история самого браузера, а не движка
 // (см. history.rs). Только расширению, которое объявило разрешение history; браузер
 // всё равно проверяет это сам и отвечает только его страницам.
 (() => {
@@ -133,7 +133,7 @@
     try {
       Object.defineProperty(target, name, { value, configurable: true, enumerable: true, writable: true });
     } catch (error) {
-      console.error('Axiom: chrome.history недоступен', error);
+      console.error('Astra: chrome.history недоступен', error);
     }
   };
   // У движка свой chrome.history — по его собственной истории. Тот же объект страница

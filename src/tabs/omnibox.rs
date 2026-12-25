@@ -298,16 +298,21 @@ fn scheme(url: &str) -> String {
     url.split(':').next().unwrap_or("").to_ascii_lowercase()
 }
 
-/// Набранный адрес страницы истории: `axiom://history`, а по привычке и
+/// Набранный адрес страницы истории: `astra://history`, старый адрес и
 /// `chrome://history`, `edge://history` (с `/…`, `?…` или `#…` после).
 pub fn is_history_address(input: &str) -> bool {
     let s = input.trim().to_ascii_lowercase();
-    ["axiom://history", "chrome://history", "edge://history"]
-        .iter()
-        .any(|prefix| {
-            s.strip_prefix(prefix)
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))
-        })
+    [
+        "astra://history",
+        "axiom://history",
+        "chrome://history",
+        "edge://history",
+    ]
+    .iter()
+    .any(|prefix| {
+        s.strip_prefix(prefix)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))
+    })
 }
 
 /// Адрес страницы, а не ссылка на приложение: такие схемы браузер открывает сам.
@@ -431,6 +436,7 @@ mod tests {
     #[test]
     fn recognizes_typed_history_addresses() {
         for input in [
+            "astra://history",
             "axiom://history",
             " chrome://history/ ",
             "CHROME://HISTORY",

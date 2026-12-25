@@ -1,1 +1,14 @@
 /target
+
+# Local build/test artifacts and private profile data — never publish.
+*.log
+.env
+.env.*
+/settings.json
+/history.json
+/bookmarks.json
+/session.json
+/downloads.json
+/vault.json
+/webview/
+/AstraProfile/

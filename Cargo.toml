@@ -1,9 +1,8 @@
 [package]
-name = "axiom"
+name = "astra"
 version = "0.8.3"
 edition = "2024"
 description = "Лёгкий десктопный браузер на Rust: минимум памяти, DuckDuckGo и панель Google AI Mode"
-repository = "https://github.com/mylifeitsbest/axiom"
 readme = "README.md"
 license = "MIT"
 publish = false
@@ -30,7 +29,7 @@ getrandom = "0.4"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
-# Проверка скачанного обновления по SHA256SUMS.txt (та же версия, что у wry).
+# Хеш при проверке подписи расширений (та же версия, что у wry).
 sha2 = "0.10.9"
 tao = "0.37.3"
 thiserror = "2.0.21"
@@ -53,14 +52,8 @@ windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
-    # WARP: usque в задании, которое система закрывает вместе с Axiom (src/net/warp.rs).
-    "Win32_Security",
-    "Win32_System_JobObjects",
     "Win32_System_Threading",
-    # Релей прокси: чей сокет подключился (src/net/peer.rs).
-    "Win32_NetworkManagement_IpHelper",
     "Win32_Networking_WinSock",
-    "Win32_Networking_WinHttp",
     # Перетаскивание скачанного файла на сайт или в папку (src/downloads/drag.rs).
     "Win32_Graphics_Gdi",
     "Win32_System_Ole",
@@ -104,8 +97,8 @@ name = "axiom-browser"
 # Наш первый .deb (0.2.0) назывался `axiom`; система алгебры с версией 2021xxxx под условие не попадает.
 replaces = "axiom (<< 0.2.1)"
 breaks = "axiom (<< 0.2.1)"
-maintainer = "Axiom contributors <192708983+mylifeitsbest@users.noreply.github.com>"
-copyright = "2026, Axiom contributors"
+maintainer = "Astra contributors"
+copyright = "2026, Astra contributors"
 section = "web"
 priority = "optional"
 depends = "$auto, xdg-utils, curl, gstreamer1.0-plugins-good"

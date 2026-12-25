@@ -12,7 +12,7 @@
 //! ([`crate::storage::Paths::ai_webview_data`]).
 //!
 //! Общее со вкладками — только прокси (кнопка WARP на панели, см. `net`),
-//! запрет на локальную сеть и разрешения сайтов, которые спрашивает Axiom.
+//! запрет на локальную сеть и разрешения сайтов, которые спрашивает Astra.
 
 pub mod composer;
 pub mod follow;
@@ -174,10 +174,6 @@ impl AiPanel {
                 let builder = crate::tabs::identity::with_extension(builder);
                 let webview = crate::tabs::webview::build_child(builder, window)
                     .context("не удалось создать панель ИИ")?;
-                // Linux: прокси ставится на окружение, а оно у панели своё.
-                // Ставится до первого запроса: адрес грузится ниже.
-                #[cfg(target_os = "linux")]
-                crate::net::apply_to(&webview);
                 crate::tabs::local_net::install(&webview);
                 hotkeys::install(&webview, events.clone());
                 pages::guard(&webview, events.clone());
@@ -194,7 +190,6 @@ impl AiPanel {
                     crate::tabs::permissions::AI,
                     events.clone(),
                 );
-                crate::reports::watch(&webview, crate::reports::Source::Ai);
                 crate::tabs::error_page::install(&webview);
                 // Шапка Google: скрипт — до первого адреса, чтобы она не мелькнула.
                 self.header_script = header::install(&webview, self.google_header);

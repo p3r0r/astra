@@ -163,7 +163,7 @@ impl Popup {
             .with_initialization_script(SIZING)
             // Окно видит открытую вкладку, а не само себя, и подсказывает её фону расширения.
             .with_initialization_script(super::background::current_tab_script(Some(page)))
-            // `chrome.history` — история Axiom (см. `history`).
+            // `chrome.history` — история Astra (см. `history`).
             .with_initialization_script_for_main_only(super::history::SHIM, true)
             .with_navigation_handler(move |url| {
                 if same_extension(&url, &nav_id) {

@@ -4,7 +4,6 @@ mod adblock;
 mod agent;
 mod ai_tabs;
 mod app_links;
-mod beta_access;
 mod bookmarks_bar;
 mod downloads_page;
 #[cfg(windows)]
@@ -38,7 +37,6 @@ use tao::{
 use url::Url;
 use wry::{NewWindowResponse, RGBA, Rect, WebContext, WebView, WebViewBuilder};
 
-use crate::net::{After, Reconf, Toggle};
 use crate::{
     ai_panel::AiPanel,
     downloads::{self, DownloadEvent, Downloads, Status},
@@ -65,7 +63,6 @@ use crate::{
         webview::{self as tab_webview, Look, TabSpec},
     },
     ui::{self, hotkeys::Hotkey},
-    update::{UpdateEvent, Updater},
 };
 
 /// Дольше не ждём, пока интерфейс уберёт лист закрытых настроек.
@@ -177,7 +174,7 @@ pub struct App {
     #[cfg(windows)]
     host_win: WinId,
     context: WebContext,
-    /// Окна браузера; пустым список не бывает: последнее окно закрывает Axiom.
+    /// Окна браузера; пустым список не бывает: последнее окно закрывает Astra.
     wins: Vec<Win>,
     /// Окно, ради которого обрабатывается событие: откуда пришла команда интерфейса,
     /// чья вкладка прислала событие. Ему — ответы, сообщения и новые вкладки.
@@ -204,14 +201,11 @@ pub struct App {
     importing: bool,
     /// Принудительно тёмные сайты: аргумент запуска WebView2, меняется только перезапуском.
     force_dark: bool,
-    updater: Updater,
-    /// Запущены сразу после обновления: скажем об этом, когда интерфейс будет готов.
-    just_updated: bool,
     /// `shutdown` уже сохранил состояние.
     closed: bool,
     /// Закрыли последнюю вкладку: окно закрывается так же, как кнопкой ×.
     quit: bool,
-    /// Окно закрывается, чтобы Axiom запустился заново (поставили WARP).
+    /// Окно закрывается, чтобы Astra запустился заново (поставили WARP).
     restart: bool,
     /// Когда открылось окно: движок, умерший сразу после запуска, не перезапускаем по кругу.
     started: Instant,
@@ -231,8 +225,6 @@ pub struct App {
     suggest: crate::suggest::Remote,
     /// Блокировка рекламы: списки, сборка движка, обновления.
     adblock: crate::adblock::Manager,
-    /// Прокси для вкладок и панели ИИ (кнопка на панели).
-    net: crate::net::TabProxy,
     /// Диспетчер задач: замеры процессов и вкладки, усыплённые из него.
     tasks: task_manager::State,
     /// Страница загрузок: повторы загрузок, которые ещё не начались.
@@ -244,47 +236,15 @@ impl App {
         event_loop: &EventLoop<UserEvent>,
         paths: Paths,
         open: &[String],
-        just_updated: bool,
-        updated_from: Option<crate::update::Version>,
+        updated_from: Option<system::version::Version>,
         relaunched: bool,
     ) -> Result<Self> {
         let mut settings = Settings::load(&paths);
         downloads::set_folder(&settings.download_dir);
-        crate::reports::set_auto(settings.crash_reports);
-        // Статистика — только после приветствия, где человек видит, что Axiom отправляет
-        // и где это выключить. Заодно неподписанный exe не стучится на сервер в первые
-        // секунды первого запуска — так ведут себя трояны, и так его видят антивирусы.
-        crate::stats::set_enabled(settings.usage_stats && settings.onboarded);
         let events = event_loop.create_proxy();
         // Движок блокировщика собирается в фоне, пока строятся окно и интерфейс:
         // к первым запросам восстановленных вкладок он уже готов.
         let adblock = crate::adblock::Manager::start(&paths, &settings.adblock(), events.clone());
-        crate::reports::answers::listen(&paths.root, events.clone());
-        crate::reports::on_engine_lost(events.clone());
-        let mut updater = Updater::new();
-        updater.set_updated_from(updated_from);
-        // Пакет обновили apt или pacman — Axiom узнаёт об этом по записи в профиле.
-        let just_updated = just_updated || updated_from.is_some();
-        crate::update::beta::load(&paths.root);
-        // Был в бете, пока она была открытой (бета-сборка или включённый переключатель):
-        // ему — приглашение в группу бета-тестеров.
-        if crate::update::Version::current().is_beta() || settings.beta == Some(true) {
-            crate::update::beta::mark_former();
-        }
-        // В бета-сборку пришли с выпуска — бету включили сами: приглашение снова,
-        // даже после «Не надо», иначе сборка тут же откатилась бы обратно.
-        if crate::update::Version::current().is_beta() && updated_from.is_some_and(|v| !v.is_beta())
-        {
-            crate::update::beta::reinvite();
-        }
-        crate::update::beta::listen(events.clone());
-        // Бета — только с одобренной заявкой (см. `App::beta_wanted`).
-        let approved = crate::update::beta::status() == crate::update::beta::Status::Approved;
-        updater.set_beta(
-            settings.beta_channel(crate::update::Version::current().is_beta() && approved)
-                && approved,
-        );
-        crate::stats::set_beta(updater.beta());
         let history = History::load(&paths);
         let passwords = passwords::Manager::new(&paths.root, events.clone());
         let pinned = Pinned::load(&paths);
@@ -293,12 +253,8 @@ impl App {
         let zoom = zoom::State::load(&paths);
         // Сессия — до первого окна: оно встаёт туда, где было в прошлый раз.
         // «Восстанавливать вкладки» выключено — только окно и закреплённые вкладки,
-        // но не после обновления, перезапуска самим Axiom и вылета: там вкладки ждут.
-        let restore = settings.restore_tabs
-            || just_updated
-            || updated_from.is_some()
-            || relaunched
-            || crate::reports::crashed_before();
+        // но не после обновления, перезапуска самим Astra и вылета: там вкладки ждут.
+        let restore = settings.restore_tabs || relaunched;
         let session = Session::load(&paths).map(|s| if restore { s } else { s.pinned_only() });
         let first = session
             .as_ref()
@@ -316,13 +272,6 @@ impl App {
         crate::ui::hotkeys::install_window(&window, events.clone());
         // Папку движок создал бы и сам, но на Linux — с открытыми правами.
         let _ = crate::storage::private_dir(&paths.webview_data());
-        // Прокси движка решается до первого webview: у всех он обязан быть одинаковым.
-        let net = crate::net::TabProxy::start(
-            &paths.root,
-            settings.proxy_on,
-            &settings.proxy_choice(),
-            &events,
-        );
         let mut context = WebContext::new(Some(paths.webview_data()));
         // Папки прежнего «прокси только для ИИ» больше никому не нужны.
         crate::storage::drop_ai_data(&paths.root);
@@ -334,7 +283,7 @@ impl App {
         };
         #[cfg(target_os = "linux")]
         tab_webview::apply_theme_globally(ui_look.theme);
-        // Расширения из магазинов, поставленные прежней версией Axiom, — с нынешними
+        // Расширения из магазинов, поставленные прежней версией Astra, — с нынешними
         // прослойками: движок прочтёт их фон, когда загрузит профиль вкладок. Движок
         // общий с интерфейсом и запускается вместе с ним — поэтому до интерфейса.
         #[cfg(windows)]
@@ -356,9 +305,6 @@ impl App {
             tab_webview::render_on_cpu(&ui);
             eprintln!("интерфейс рисует процессор (настройка «Интерфейс без видеокарты»)");
         }
-        // Linux: прокси — на окружение WebKitGTK, общее для интерфейса и вкладок.
-        #[cfg(target_os = "linux")]
-        crate::net::apply_to(&ui);
         // Интерфейс ещё без подмены: его User-Agent — строка движка.
         crate::tabs::identity::remember_engine(&ui);
         crate::tabs::identity::install_ui(&ui);
@@ -427,8 +373,6 @@ impl App {
             session_dirty: false,
             importing: false,
             force_dark,
-            updater,
-            just_updated,
             closed: false,
             quit: false,
             restart: false,
@@ -441,7 +385,6 @@ impl App {
             mini: None,
             suggest: crate::suggest::Remote::default(),
             adblock,
-            net,
             tasks: task_manager::State::default(),
             dl_page: downloads_page::State::default(),
         };
@@ -484,8 +427,6 @@ impl App {
             UserEvent::Adblock(event) => self.on_adblock(event),
             #[cfg(windows)]
             UserEvent::Extensions(event) => self.on_extensions(event),
-            UserEvent::Proxy(health) => self.on_proxy_health(health),
-            UserEvent::Warp(event) => self.on_warp(event),
             UserEvent::TabTitle(id, title) => self.on_title(id, title),
             UserEvent::PageFocused(id) => self.on_page_focused(id),
             UserEvent::TabLoad { id, started, url } => self.on_load(id, started, url),
@@ -531,7 +472,6 @@ impl App {
             #[cfg(windows)]
             UserEvent::DownloadsPoll => self.poll_downloads(),
             UserEvent::DownloadsTrashed(result) => self.on_downloads_trashed(result),
-            UserEvent::Update(event) => return Ok(self.on_update(event)),
             UserEvent::External(urls) => {
                 // Ссылки из других программ — в обычное окно, а не в окно инкогнито.
                 if self.win().private {
@@ -568,7 +508,7 @@ impl App {
             UserEvent::MadeDefault(result) => match result {
                 Ok(true) => {
                     self.send(&ToUi::Toast {
-                        text: "Axiom — браузер по умолчанию",
+                        text: "Astra — браузер по умолчанию",
                     });
                     self.send(&ToUi::System {
                         status: system::status(),
@@ -617,8 +557,6 @@ impl App {
             UserEvent::PermissionsSaved(saved) => self.on_permissions_saved(saved),
             UserEvent::PermissionPageLeft(tab) => self.permissions_tab_gone(tab),
             UserEvent::Untracked { id, url } => self.load_untracked(id, url),
-            UserEvent::Reported(outcome) => self.on_reported(outcome),
-            UserEvent::Answers => self.push_answers(true),
             UserEvent::Quit => return Ok(Flow::Exit),
             UserEvent::EngineLost => self.on_engine_lost(),
             UserEvent::TaskProcs {
@@ -683,7 +621,6 @@ impl App {
                     self.send(&ToUi::AiLook(look));
                 }
                 self.push_state();
-                self.push_proxy();
                 // Интерфейс нового окна: идущую установку расширения не сбрасывает.
                 #[cfg(windows)]
                 if self.win().shown || self.wins.len() == 1 {
@@ -691,32 +628,14 @@ impl App {
                 } else if !self.extensions_busy {
                     self.run_extensions(extensions::Action::List);
                 }
-                if std::mem::take(&mut self.settings.moved_ai_proxy) {
-                    // Записать без прежнего поля, чтобы перенос не повторялся.
-                    self.persist_settings();
-                    self.send(&ToUi::Toast {
-                        text: "Прокси для ИИ больше нет: щит на панели пускает все вкладки через WARP от Cloudflare",
-                    });
-                }
                 self.push_downloads();
                 self.push_bookmarks();
                 self.push_permissions();
                 self.passwords_refresh();
                 self.push_adblock();
-                self.push_update(false);
-                self.push_answers(false);
-                // Бета-сборка без доступа к бете — назад на выпуск (сообщение уже увидят).
-                self.check_beta_rollback();
                 self.push_window_state();
                 self.push_translate_all();
                 self.show_window();
-                if std::mem::take(&mut self.just_updated) {
-                    let text = format!(
-                        "Axiom обновлён до версии {}",
-                        crate::update::current_string()
-                    );
-                    self.send(&ToUi::Toast { text: &text });
-                }
                 // Тяжёлый режим отрисовки сброшен после вылетов подряд (Linux).
                 if let Some(text) = system::gpu::reset_notice() {
                     self.send(&ToUi::Toast { text });
@@ -828,12 +747,6 @@ impl App {
             } => self.password_export(request, container, master),
             UiCmd::PasswordExportShow => self.password_export_show(),
             UiCmd::PasswordImportDelete => self.password_import_delete(),
-            UiCmd::PasswordSources { request } => {
-                self.passwords.command(passwords::Command::Sources {
-                    win: self.cur,
-                    request,
-                })
-            }
             UiCmd::PasswordEngineClear => self.password_engine_clear(),
             UiCmd::PasswordContainerCreate { request, name } => {
                 self.passwords.command(passwords::Command::ContainerCreate {
@@ -930,6 +843,8 @@ impl App {
             #[cfg(windows)]
             UiCmd::ExtensionInstall { id } => self.install_store_extension(id),
             #[cfg(windows)]
+            UiCmd::ExtensionInstallLink { url } => self.install_store_link(&url),
+            #[cfg(windows)]
             UiCmd::FirefoxAddonInstall { slug } => self.install_firefox_addon(slug),
             #[cfg(windows)]
             UiCmd::ExtensionInstallConfirm { install } => self.confirm_store_extension(install),
@@ -939,18 +854,6 @@ impl App {
             }
             #[cfg(windows)]
             UiCmd::ExtensionRemove { id } => self.run_extensions(extensions::Action::Remove(id)),
-            UiCmd::Proxy { on } => self.toggle_proxy(on),
-            UiCmd::ProxySetup => {
-                self.net.begin_setup();
-                self.push_proxy();
-            }
-            UiCmd::ProxySetupCancel => {
-                self.net.cancel_setup();
-                self.push_proxy();
-            }
-            UiCmd::WarpLog => self.send(&ToUi::WarpLog {
-                text: self.net.warp_log(),
-            }),
             UiCmd::SettingsLeft => self.settings_left(),
             UiCmd::OpenHistory { own } => self.open_history(own),
             UiCmd::History { q, offset, limit } => self.send_history(&q, offset, limit),
@@ -1163,21 +1066,6 @@ impl App {
             },
             UiCmd::DownloadsFolderPick => self.pick_download_folder(),
             UiCmd::DownloadsFolderReset => self.set_download_folder(String::new()),
-            UiCmd::UpdateCheck => {
-                if self.updater.check(&self.events, true) {
-                    self.push_update(false);
-                }
-            }
-            UiCmd::UpdateInstall => {
-                if self.updater.install(&self.events) {
-                    self.push_update(false);
-                }
-            }
-            UiCmd::UpdateNotes { which } => self.updater.notes(which, &self.events),
-            UiCmd::BetaApply { contact, about } => {
-                crate::update::beta::apply(&contact, &about, false, &self.events);
-            }
-            UiCmd::BetaInvite { telegram } => self.beta_invite(telegram),
             UiCmd::Translate => self.translate_active(),
             UiCmd::TranslateOriginal => self.translate_original(),
             UiCmd::TranslatePrefs { prefs } => self.translate_prefs(prefs),
@@ -1198,31 +1086,6 @@ impl App {
             UiCmd::Zoom { step } => self.zoom_from_bubble(step),
             UiCmd::ZoomBubble { rect, radius } => self.set_zoom_bubble(rect, radius),
             UiCmd::PopupHoles { holes } => self.set_popup_holes(holes),
-            UiCmd::ReportInfo => {
-                let warp = self.net.warp_report();
-                self.send(&ToUi::ReportInfo {
-                    log: crate::reports::log_size(warp.as_deref()),
-                    warp: warp.is_some(),
-                });
-            }
-            // Человек сам нажал «Отправить»: уходит и при выключенных автоматических отчётах.
-            // Журнал WARP — к журналу, если WARP включали недавно.
-            UiCmd::Report { text, log, files } => {
-                let files: Vec<(usize, String)> =
-                    files.into_iter().map(|f| (f.slot, f.name)).collect();
-                let warp = if log { self.net.warp_report() } else { None };
-                crate::reports::send_user(&text, log, warp.as_deref(), &files, self.events.clone());
-            }
-            UiCmd::AnswersSeen { ids } => crate::reports::answers::seen(&ids),
-            UiCmd::ReportFile { slot, offset, data } => {
-                let written = crate::reports::attach(slot, offset, &data);
-                self.send(&ToUi::ReportFile {
-                    slot,
-                    size: *written.as_ref().unwrap_or(&0),
-                    error: written.err(),
-                });
-            }
-            UiCmd::ReportFileDrop { slot } => crate::reports::detach(slot),
             UiCmd::WallpaperChunk { offset, data } => {
                 let written = crate::ui::wallpaper::write_chunk(offset, &data);
                 self.send(&ToUi::Wallpaper {
@@ -1242,29 +1105,6 @@ impl App {
             UiCmd::WallpaperClear => crate::ui::wallpaper::clear(),
         }
         Ok(Flow::Continue)
-    }
-
-    fn on_reported(&self, outcome: crate::reports::Outcome) {
-        use crate::reports::Outcome;
-        let text = match outcome {
-            Outcome::Sent => "Спасибо! Отчёт отправлен разработчику",
-            Outcome::Queued => "Нет связи с сервером — отчёт уйдёт позже сам",
-            Outcome::Failed => "Не удалось отправить отчёт",
-            Outcome::Files(why) => why,
-        };
-        self.send(&ToUi::Reported {
-            done: matches!(outcome, Outcome::Sent | Outcome::Queued),
-        });
-        self.send(&ToUi::Toast { text });
-    }
-
-    /// Свои сообщения разработчику — интерфейсу. `fresh`: пришло из фонового потока
-    /// (новый ответ или «Понятно»), а не при загрузке интерфейса.
-    fn push_answers(&self, fresh: bool) {
-        self.send(&ToUi::Answers {
-            items: crate::reports::answers::list(),
-            fresh,
-        });
     }
 
     fn on_hotkey(&mut self, hotkey: Hotkey) -> Result<()> {
@@ -2313,9 +2153,6 @@ impl App {
                 if bookmarks > 0 {
                     self.push_bookmarks();
                 }
-                if bookmarks + history > 0 {
-                    crate::stats::imported();
-                }
                 self.send(&ToUi::Imported {
                     ok: true,
                     browser,
@@ -2349,7 +2186,7 @@ impl App {
             let file = path.is_absolute() && path.exists();
             // `mailto:`, `tg:` и другие ссылки на приложения — как набранные в адресной
             // строке: открываются программой (опасные схемы — нет), а не ищутся.
-            // Windows сама передаёт Axiom только веб-адреса и файлы, такие ссылки
+            // Windows сама передаёт Astra только веб-адреса и файлы, такие ссылки
             // приходят от программы, которая запустила `axiom.exe` с ней.
             if !file && self.open_typed_app(arg) {
                 continue;
@@ -2401,38 +2238,19 @@ impl App {
         }
     }
 
-    fn save_settings(&mut self, mut incoming: ipc::SettingsIn) {
-        let old_choice = self.settings.proxy_choice();
-        let rejected = match incoming
-            .proxy_custom
-            .as_deref()
-            .map(crate::net::address::parse)
-        {
-            Some(Err(err)) => {
-                incoming.proxy_custom = None;
-                Some(format!("Прокси не применён: {err}"))
-            }
-            _ => None,
-        };
+    fn save_settings(&mut self, incoming: ipc::SettingsIn) {
         let engine = incoming.search_engine;
         let (agent, referer) = (incoming.user_agent, incoming.referer);
         let sent_sites = incoming.no_sleep_sites.clone();
         let old_sites = self.settings.no_sleep_sites.clone();
         let old_frequent = self.settings.newtab_frequent;
         self.settings.apply(incoming);
-        crate::reports::set_auto(self.settings.crash_reports);
-        crate::stats::set_enabled(self.settings.usage_stats && self.settings.onboarded);
         if !self.settings.search_suggest {
             self.suggest.forget();
         }
-        let beta = self.beta_wanted();
-        if self.updater.set_beta(beta) {
-            self.push_update(false);
-        }
-        crate::stats::set_beta(self.updater.beta());
         // Свой адрес поиска без %s или не http(s) настройки заменили на DuckDuckGo,
         // негодные свой User-Agent и Referer — на «как есть».
-        let rejected = rejected
+        let rejected = None
             .or_else(|| {
                 (self.settings.search_engine != engine)
                     .then(|| "Свой адрес поиска не подошёл: нужен http(s) и %s".to_string())
@@ -2448,9 +2266,6 @@ impl App {
             });
         self.sync_tracking();
         self.sync_identity();
-        if self.settings.proxy_choice() != old_choice {
-            self.proxy_choice_changed();
-        }
         self.sync_adblock();
         self.ai.set_google_header(self.settings.ai_google_header);
         if self.settings.no_sleep_sites != old_sites {
@@ -2480,50 +2295,30 @@ impl App {
         }
     }
 
-    // ---------- прокси (WARP) ----------
-
-    /// «Настройки → Прокси»: другой источник, адрес своего прокси или IPv6 в WARP.
-    fn proxy_choice_changed(&mut self) {
-        let choice = self.settings.proxy_choice();
-        match self.net.reconfigure(&choice, self.settings.proxy_on) {
-            Reconf::Applied => {}
-            Reconf::Restart => {
-                // Прокси движку дают только при запуске: окошко щита скажет
-                // «Перезапускаю Axiom», потом окно закроется и откроется снова.
-                self.send(&ToUi::Toast {
-                    text: "Axiom перезапустится, чтобы подключить прокси",
-                });
-                self.restart_soon();
-            }
-        }
-        self.push_proxy();
-    }
-
     /// Умер браузерный процесс WebView2 (отчёты №148, №195–201, №217, №225): окно и
     /// вкладки остались мёртвыми, а каждое обращение к ним — `0x8007139F`. Поднять
-    /// движок в том же процессе нельзя (окружение одно на весь запуск), поэтому Axiom
-    /// закрывается как обычно — вкладки сохраняются — и запускается заново. Отчёт о
-    /// падении успевает записаться: выход — после его паузы. Если движок умер в первые
-    /// полминуты, по кругу не перезапускаемся — пусть человек увидит, что случилось.
+    /// движок в том же процессе нельзя (окружение одно на весь запуск), поэтому Astra
+    /// закрывается как обычно — вкладки сохраняются — и запускается заново. Если движок
+    /// умер в первые полминуты, по кругу не перезапускаемся — пусть человек увидит.
     fn on_engine_lost(&mut self) {
         const TOO_SOON: Duration = Duration::from_secs(30);
         if self.restart || self.quit {
             return;
         }
         if self.started.elapsed() < TOO_SOON {
-            eprintln!("движок WebView2 умер сразу после запуска — Axiom не перезапускается");
+            eprintln!("движок WebView2 умер сразу после запуска — Astra не перезапускается");
             return;
         }
-        eprintln!("движок WebView2 умер — Axiom перезапускается, вкладки сохранены");
+        eprintln!("движок WebView2 умер — Astra перезапускается, вкладки сохранены");
         self.restart = true;
         let events = self.events.clone();
         std::thread::spawn(move || {
-            std::thread::sleep(crate::reports::CLOSE_GRACE + Duration::from_millis(500));
+            std::thread::sleep(Duration::from_millis(2500));
             let _ = events.send_event(UserEvent::Quit);
         });
     }
 
-    /// Закрыть окно через полторы секунды и запустить Axiom заново.
+    /// Закрыть окно через полторы секунды и запустить Astra заново.
     fn restart_soon(&mut self) {
         self.restart = true;
         let events = self.events.clone();
@@ -2533,77 +2328,9 @@ impl App {
         });
     }
 
-    /// Кнопка на панели.
-    fn toggle_proxy(&mut self, on: bool) {
-        match self.net.set_on(on) {
-            Toggle::Changed => {
-                // AXIOM_PROXY — на один запуск: его «включён» не сохраняем.
-                if !self.net.is_env() {
-                    self.settings.proxy_on = on;
-                    self.persist_settings();
-                }
-                let text = if on {
-                    format!("Прокси включён: вкладки идут через {}", self.net.target())
-                } else {
-                    "Прокси выключен: вкладки идут напрямую".to_string()
-                };
-                self.send(&ToUi::Toast { text: &text });
-            }
-            Toggle::NeedsRestart => self.send(&ToUi::Toast {
-                text: "Прокси заработает после перезапуска Axiom",
-            }),
-            // Окошко кнопки само предложит поставить WARP.
-            Toggle::NeedsSetup | Toggle::Same => {}
-        }
-        self.push_proxy();
-    }
-
-    /// Событие WARP: шаг установки, её итог, туннель.
-    fn on_warp(&mut self, event: crate::net::WarpEvent) {
-        match self.net.on_warp(event) {
-            After::Nothing => return,
-            After::Show => {}
-            After::Ready => {
-                self.settings.proxy_on = true;
-                self.persist_settings();
-                self.send(&ToUi::Toast {
-                    text: "WARP включён: вкладки идут через Cloudflare",
-                });
-            }
-            After::Restart => {
-                // Движок запущен без релея — прокси ему на ходу не дать. Окошко кнопки
-                // успевает сказать «Перезапускаю Axiom», потом окно закрывается.
-                self.settings.proxy_on = true;
-                self.persist_settings();
-                self.restart_soon();
-            }
-            After::Lost => self.send(&ToUi::Toast {
-                text: "WARP отключился — страницы не откроются, пока он не подключится снова или пока его не выключат",
-            }),
-        }
-        self.push_proxy();
-    }
-
-    /// Релей заметил, что прокси перестал или снова начал отвечать.
-    fn on_proxy_health(&mut self, health: crate::net::Health) {
-        // У WARP о туннеле говорит он сам (`on_warp`).
-        if health == crate::net::Health::Down && self.net.active() && self.net.is_custom() {
-            let text = format!(
-                "Прокси {} не отвечает — страницы не откроются, пока он не заработает или пока его не выключат",
-                self.net.target()
-            );
-            self.send(&ToUi::Toast { text: &text });
-        }
-        self.push_proxy();
-    }
-
-    /// После выхода запустить Axiom заново (поставили WARP).
+    /// После выхода запустить Astra заново.
     pub fn wants_restart(&self) -> bool {
         self.restart
-    }
-
-    fn push_proxy(&self) {
-        self.send(&ToUi::Proxy(self.net.view()));
     }
 
     /// Настройки поменяли в этом окне: интерфейсы остальных окон — по ним же (вид,
@@ -2979,12 +2706,9 @@ impl App {
     // ---------- память: усыпление ----------
 
     fn on_tick(&mut self) {
-        self.updater.tick(self.settings.check_updates, &self.events);
-        self.check_beta_rollback();
         if self.adblock.tick() {
             self.push_adblock();
         }
-        crate::reports::tick();
         // Страховка: webview страницы на весь экран мог пропасть без нашего ведома.
         let full: Vec<WinId> = self
             .wins
@@ -3339,50 +3063,6 @@ impl App {
         self.persist_settings();
     }
 
-    // ---------- обновления ----------
-
-    fn on_update(&mut self, event: UpdateEvent) -> Flow {
-        match event {
-            UpdateEvent::Checked(latest, beta) => {
-                let manual = self.updater.on_checked(latest, beta);
-                self.push_update(manual);
-            }
-            UpdateEvent::Beta(result, apply) => self.on_beta(result, apply),
-            UpdateEvent::Progress(received) => {
-                self.updater.on_progress(received);
-                self.push_update(false);
-            }
-            UpdateEvent::Downloaded(result) => {
-                let restart = self.updater.on_downloaded(result);
-                self.push_update(false);
-                if restart {
-                    // Новая версия уже запущена и ждёт, пока этот процесс закроется.
-                    return Flow::Exit;
-                }
-            }
-            UpdateEvent::Notes(which, range, result) => {
-                let (sections, error) = match result {
-                    Ok(sections) => (sections, String::new()),
-                    Err(error) => (Vec::new(), error),
-                };
-                self.send(&ToUi::UpdateNotes {
-                    which,
-                    from: range.from.map(|v| v.to_string()),
-                    to: range.to.to_string(),
-                    page: crate::update::release_page(range.to),
-                    sections,
-                    error,
-                });
-            }
-        }
-        Flow::Continue
-    }
-
-    fn push_update(&self, manual: bool) {
-        let busy = self.downloads.iter().any(|d| d.status == Status::Active);
-        self.send(&ToUi::Update(self.updater.view(manual, busy)));
-    }
-
     // ---------- связь с интерфейсом ----------
 
     /// Полоса вкладок и активная вкладка — интерфейсу каждого окна, своя.
@@ -3497,7 +3177,7 @@ impl App {
         }
     }
 
-    /// Сайты сразу получают тему Axiom через `prefers-color-scheme`.
+    /// Сайты сразу получают тему Astra через `prefers-color-scheme`.
     fn apply_site_theme(&self) {
         let theme = self.settings.colors.theme();
         #[cfg(windows)]
@@ -3558,9 +3238,9 @@ fn build_window(
 ) -> Result<Window> {
     // Заголовок видят панель задач и Alt+Tab: окно инкогнито — и там.
     let title = if private {
-        "Axiom — инкогнито"
+        "Astra — инкогнито"
     } else {
-        "Axiom"
+        "Astra"
     };
     let builder = WindowBuilder::new()
         .with_title(title)
@@ -3657,14 +3337,13 @@ fn build_ui(
     let ui = tab_webview::build_child(builder, window).context("не удалось создать интерфейс")?;
     // Раскладку интерфейс шлёт в своих CSS-пикселях — они должны быть пикселями окна.
     tab_webview::pin_scale(&ui, window.scale_factor());
-    crate::reports::watch(&ui, crate::reports::Source::Ui);
     tab_webview::fill_window(&ui, full_bounds(window));
     Ok(ui)
 }
 
 /// Создать webview первого окна; если мешает движок прошлого запуска с другими
 /// аргументами (0x8007139F, #67), закрыть его и попробовать ещё раз — а не показывать
-/// сразу окно «Axiom не смог открыться», после которого человек запускает Axiom снова
+/// сразу окно «Astra не смог открыться», после которого человек запускает Astra снова
 /// и снова застаёт тот же движок.
 fn retry_busy<T>(root: &std::path::Path, mut make: impl FnMut() -> Result<T>) -> Result<T> {
     const TRIES: u32 = 3;

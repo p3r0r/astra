@@ -9,7 +9,7 @@ function createSnapshot(ax) {
   // side — вторая половина разделённого вида: тоже в области страницы, на своём месте.
   const HOSTS = { page: '#content', side: '#content', ai: '#aiBody' };
   // Настройкам снимок не нужен: это отдельная вкладка, под ней страницы нет.
-  const POPUPS = { sug: '#sug', dl: '#dlp', upd: '#upp', trp: '#trp', tabm: '#tabm', onb: '#onb' };
+  const POPUPS = { sug: '#sug', dl: '#dlp', trp: '#trp', tabm: '#tabm', onb: '#onb' };
   // Rust ждёт снимок до 1 с (CAPTURE_LIMIT) и наш ответ 250 мс — дольше окно не придерживаем.
   const WAIT_LIMIT = 1300;
   const shots = {};

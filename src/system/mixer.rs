@@ -1,10 +1,10 @@
-//! Подпись звука Axiom в микшере громкости Windows.
+//! Подпись звука Astra в микшере громкости Windows.
 //!
 //! Звук страниц выводит браузерный процесс WebView2 (`msedgewebview2.exe`, почему не
 //! служебный — см. `tabs::webview::browser_args`), и микшер Windows, EarTrumpet и
 //! другие подписывали его «Microsoft Edge WebView2» со значком WebView2. Имя и значок
-//! звукового сеанса можно задать и из другого процесса: Axiom находит сеансы своих
-//! дочерних процессов на всех устройствах вывода и ставит им имя «Axiom» и значок из
+//! звукового сеанса можно задать и из другого процесса: Astra находит сеансы своих
+//! дочерних процессов на всех устройствах вывода и ставит им имя «Astra» и значок из
 //! axiom.exe. Микшеры подхватывают это на лету.
 //!
 //! Сеанс появляется, когда процесс впервые выводит звук на устройство, а живёт, пока
@@ -25,14 +25,14 @@ use windows::Win32::System::Com::{
 };
 use windows::core::{HSTRING, Interface, PWSTR};
 
-const NAME: &str = "Axiom";
+const NAME: &str = "Astra";
 /// Через сколько после начала звука подписывать сеансы (мс от предыдущего раза).
 const PASSES: [u64; 3] = [0, 1_500, 4_000];
 
 static ASKED: AtomicU64 = AtomicU64::new(0);
 static RUNNING: AtomicBool = AtomicBool::new(false);
 
-/// Вкладка начала играть звук: в фоне подписать сеансы Axiom в микшере.
+/// Вкладка начала играть звук: в фоне подписать сеансы Astra в микшере.
 pub fn label_soon() {
     ASKED.fetch_add(1, Ordering::AcqRel);
     if RUNNING.swap(true, Ordering::AcqRel) {
@@ -62,7 +62,7 @@ pub fn label_soon() {
     }
 }
 
-/// Один проход: все сеансы дочерних процессов Axiom на всех устройствах вывода.
+/// Один проход: все сеансы дочерних процессов Astra на всех устройствах вывода.
 fn label() -> windows::core::Result<()> {
     let me = std::process::id();
     let ours: HashSet<u32> = crate::taskman::os::tree(me)

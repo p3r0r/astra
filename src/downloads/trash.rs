@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 /// Отправляет файлы в корзину и говорит по каждому, ушёл ли он с места
 /// (в том же порядке). Может ждать диска и окна Windows с вопросом —
-/// звать из фонового потока. `owner` — окно Axiom для такого вопроса (Windows).
+/// звать из фонового потока. `owner` — окно Astra для такого вопроса (Windows).
 pub fn trash(files: &[PathBuf], owner: isize) -> Vec<bool> {
     let files: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
     to_bin(&files, owner);

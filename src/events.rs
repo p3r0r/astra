@@ -19,7 +19,7 @@ pub enum UserEvent {
     Ui(crate::tabs::WinId, String),
     /// Горячая клавиша, нажатая внутри страницы или панели ИИ.
     Hotkey(Hotkey),
-    /// Клавиатура досталась самому окну Axiom (HWND), и вернуть её в webview, где она
+    /// Клавиатура досталась самому окну Astra (HWND), и вернуть её в webview, где она
     /// была, нельзя (`ui::hotkeys::install_window`).
     #[cfg(windows)]
     KeyboardOnWindow(isize),
@@ -27,10 +27,6 @@ pub enum UserEvent {
     Adblock(crate::adblock::Event),
     #[cfg(windows)]
     Extensions(crate::app::extensions::Event),
-    /// Прокси вкладок перестал или снова начал отвечать (`net::relay`).
-    Proxy(crate::net::Health),
-    /// WARP: шаг установки, её итог, туннель подключился или отвалился.
-    Warp(crate::net::WarpEvent),
     TabTitle(TabId, String),
     /// Страница вкладки получила фокус (по ней щёлкнули): вторая половина разделённого
     /// вида становится активной (`tabs::split::watch`).
@@ -125,8 +121,6 @@ pub enum UserEvent {
     DownloadsTrashed(Vec<(crate::downloads::DownloadId, bool)>),
     /// Адреса от второго запуска `axiom.exe <url>` (клик по ссылке в другой программе).
     External(Vec<String>),
-    /// Проверка или скачивание обновления продвинулись (фоновый поток).
-    Update(crate::update::UpdateEvent),
     /// Установка в систему завершилась (фоновый поток: PowerShell для ярлыка — секунды).
     Installed(Result<(), String>),
     /// «Браузер по умолчанию»: `Ok(true)` — готово сразу (Linux), `Ok(false)` —
@@ -167,7 +161,7 @@ pub enum UserEvent {
     Permission(crate::tabs::permissions::Request),
     /// Панель ИИ ушла на другую страницу: её запросы разрешений устарели.
     PermissionPageLeft(crate::tabs::TabId),
-    /// Решения, которые WebView2 запомнил сам (до того, как Axiom стал отвечать).
+    /// Решения, которые WebView2 запомнил сам (до того, как Astra стал отвечать).
     #[cfg_attr(not(windows), allow(dead_code))]
     PermissionsSaved(Vec<crate::tabs::permissions::Saved>),
     /// Переход по ссылке с метками слежки отменён: загрузить чистый адрес.
@@ -177,8 +171,7 @@ pub enum UserEvent {
         id: TabId,
         url: String,
     },
-    /// «Сообщить о проблеме»: отчёт отправлен, отложен или не принят (фоновый поток).
-    Reported(crate::reports::Outcome),
+    /// «Сообщить о проблеме» — фоновый поток (удалено в локальной сборке).
     /// Движок ответил, какие у него процессы (диспетчер задач). `browser` — главный
     /// процесс окружения, `serial` — номер замера; `None` — ответа нет.
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -197,14 +190,12 @@ pub enum UserEvent {
     AiLookCheck,
     /// Цвета страницы панели ИИ (`ai_panel::composer::LOOK`).
     AiLook(crate::ai_panel::composer::Look),
-    /// Свои сообщения разработчику изменились: новое, пришёл ответ, ответ прочитан.
-    Answers,
     /// Linux: процесс попросили завершиться (SIGTERM при выключении компьютера, Ctrl+C
     /// в терминале) — закрыться как по крестику, сохранив вкладки.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     Quit,
     /// Windows: умер браузерный процесс WebView2 — окно и вкладки мертвы,
-    /// Axiom перезапускается и восстанавливает вкладки (issue #17).
+    /// Astra перезапускается и восстанавливает вкладки (issue #17).
     #[cfg_attr(not(windows), allow(dead_code))]
     EngineLost,
     Tick,

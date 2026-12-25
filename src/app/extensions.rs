@@ -70,7 +70,7 @@ pub(crate) struct Entry {
     enabled: bool,
     can_open: bool,
     icon: Option<String>,
-    /// Ctrl+H открывает страницу этого расширения вместо истории Axiom.
+    /// Ctrl+H открывает страницу этого расширения вместо истории Astra.
     replaces_history: bool,
     /// Своя страница истории (`chrome_url_overrides.history`).
     #[serde(skip)]
@@ -95,7 +95,7 @@ pub(super) enum Action {
     Restart(Vec<String>),
 }
 
-/// Прослойки Axiom в расширениях из магазинов — нынешние (до запуска движка вкладок).
+/// Прослойки Astra в расширениях из магазинов — нынешние (до запуска движка вкладок).
 /// Возвращает ID расширений, которые после запуска нужно перезапустить (`Action::Restart`).
 pub(super) fn refresh_installed(root: &std::path::Path) -> Vec<String> {
     background::refresh(&root.join("extension-store"))
@@ -111,18 +111,31 @@ pub(super) fn build_host(window: &Window, context: &mut WebContext, look: Look) 
 
 impl super::App {
     pub(super) fn install_store_extension(&mut self, expected: String) {
+        let id = self
+            .active_tab()
+            .and_then(|tab| store::extension_id(&tab.url));
+        if let Some(id) = id.filter(|id| id == &expected) {
+            self.prepare_store_extension(id);
+        }
+    }
+
+    pub(super) fn install_store_link(&mut self, url: &str) {
+        if let Some(id) = store::extension_id(url.trim()) {
+            self.prepare_store_extension(id);
+        } else {
+            self.send(&ToUi::Toast {
+                text: "Вставьте ссылку на страницу расширения в Chrome Web Store",
+            });
+        }
+    }
+
+    fn prepare_store_extension(&mut self, id: String) {
         if self.extensions_busy {
             self.send(&ToUi::Toast {
                 text: "Дождитесь завершения операции с расширениями",
             });
             return;
         }
-        let id = self
-            .active_tab()
-            .and_then(|tab| store::extension_id(&tab.url));
-        let Some(id) = id.filter(|id| id == &expected) else {
-            return;
-        };
         let Some(chromium) = crate::tabs::identity::chromium_major() else {
             self.send(&ToUi::Toast {
                 text: "Не удалось определить версию WebView2",
@@ -145,7 +158,7 @@ impl super::App {
         }
     }
 
-    /// «Установить в Axiom» на странице расширения в магазине Firefox.
+    /// «Установить в Astra» на странице расширения в магазине Firefox.
     pub(super) fn install_firefox_addon(&mut self, expected: String) {
         if self.extensions_busy {
             self.send(&ToUi::Toast {

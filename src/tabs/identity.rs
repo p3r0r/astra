@@ -3,7 +3,7 @@
 //! User-Agent меняется штатно: WebView2 — `ICoreWebView2Settings2::UserAgent`,
 //! WebKitGTK — настройка `user-agent` webview. Это и заголовок, и
 //! `navigator.userAgent`. Пресеты собираются от настоящей версии движка
-//! (а где её нет — от сегодняшней даты), так что «Chrome» не стареет вместе с Axiom.
+//! (а где её нет — от сегодняшней даты), так что «Chrome» не стареет вместе с Astra.
 //!
 //! WebView2: Referer переписываем в `WebResourceRequested` у всех запросов
 //! вкладки, там же убираем подсказки `Sec-CH-UA*` — иначе они выдали бы WebView2

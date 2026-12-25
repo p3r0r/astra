@@ -404,7 +404,7 @@ impl App {
         }
     }
 
-    /// Что WebView2 помнил сам: переносим, но своё решение Axiom не перезаписываем.
+    /// Что WebView2 помнил сам: переносим, но своё решение Astra не перезаписываем.
     pub(super) fn on_permissions_saved(&mut self, saved: Vec<Saved>) {
         let mut changed = false;
         for item in saved {

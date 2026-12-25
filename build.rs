@@ -15,10 +15,10 @@ fn main() {
     {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("assets/axiom.ico")
-            .set("FileDescription", "Axiom")
-            .set("ProductName", "Axiom")
-            .set("CompanyName", "Axiom")
-            .set("LegalCopyright", "Axiom contributors");
+            .set("FileDescription", "Astra")
+            .set("ProductName", "Astra")
+            .set("CompanyName", "Astra")
+            .set("LegalCopyright", "Astra contributors");
         if let Some(n) = beta {
             let part = |name: &str| -> u64 {
                 std::env::var(name)

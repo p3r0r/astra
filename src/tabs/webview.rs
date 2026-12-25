@@ -51,23 +51,23 @@ pub fn styled(builder: WebViewBuilder<'_>, look: Look) -> WebViewBuilder<'_> {
 ///
 /// `AudioServiceOutOfProcess` выключен, чтобы звук страниц выводил сам браузерный процесс
 /// WebView2, прямой потомок axiom.exe. Иначе звук идёт из служебного процесса под ним,
-/// то есть из «внука» axiom.exe. Discord, когда показывают окно Axiom, берёт звук
+/// то есть из «внука» axiom.exe. Discord, когда показывают окно Astra, берёт звук
 /// процесса, которому принадлежит окно, через process loopback Windows
 /// (`PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE`), а оно на деле ловит только сам
 /// процесс и его прямых потомков. Поэтому звук внука зрители не слышали. Звук внутри
 /// браузерного процесса — обычный режим Chromium на Android. Если упадёт звуковой
 /// драйвер, теперь упадёт весь браузерный процесс, а не только служебный, но после
-/// такого сбоя Axiom сам открывается снова с вкладками (`reports::engine_lost`).
+/// такого сбоя Astra сам открывается снова с вкладками (`reports::engine_lost`).
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn browser_args(force_dark: bool) -> String {
     // Chromium берёт только последний `--enable-features` и `--disable-features`:
     // каждый список — одним аргументом.
-    // `msWindowsTaskManager` не выключаем: собрать процессы движка в строку «Axiom»
+    // `msWindowsTaskManager` не выключаем: собрать процессы движка в строку «Astra»
     // диспетчера задач Windows 11 он не мешает — у программы без пакета MSIX WebView2
-    // всё равно показывает их отдельно, — а без него строки теряют значок и подпись Axiom
+    // всё равно показывает их отдельно, — а без него строки теряют значок и подпись Astra
     // и выглядят чужими («Обработчик», «Процесс графического процессора»). Проверено
     // в #145 вживую восемью вариантами флагов, профилей и AppUserModelID.
-    let mut disable = vec![
+    let disable = vec![
         "msPdfOOUI".to_owned(),
         "msSmartScreenProtection".to_owned(),
         "AudioServiceOutOfProcess".to_owned(),
@@ -78,7 +78,7 @@ pub fn browser_args(force_dark: bool) -> String {
     // окно стоило ~20 МБ, каждая лишняя вкладка того же сайта — 10–20 МБ. Сайты друг от
     // друга по-прежнему в разных процессах, а профили (вкладки, интерфейс, ИИ,
     // инкогнито) процессов не делят никогда.
-    let mut args: Vec<String> = vec!["--process-per-site".to_owned()];
+    let args: Vec<String> = vec!["--process-per-site".to_owned()];
     // Отладка: тестовая копия стоит внизу стопки окон, под другими, и для Chromium она
     // «не видна» — страницы не рисуют кадров и не грузят видео. Пусть живёт как видимая
     // (только debug-сборка с DevTools-протоколом).
@@ -101,9 +101,6 @@ pub fn browser_args(force_dark: bool) -> String {
     #[cfg(debug_assertions)]
     if std::env::var_os("AXIOM_FAKE_MEDIA").is_some() {
         args.push("--use-fake-device-for-media-stream".to_owned());
-    }
-    if let Some(proxy) = crate::net::browser_args() {
-        args.push(proxy);
     }
     // Отладка: свои возможности и аргументы движка для замеров памяти без пересборки.
     #[cfg(debug_assertions)]
@@ -262,7 +259,7 @@ fn tab_builder<'a>(
     };
     // Linux: Referer меняет расширение веб-процесса — процесс вкладки грузит его сразу.
     let builder = super::identity::with_extension(builder);
-    // Страница расширения: `chrome.history` — история Axiom (см. `extensions::history`).
+    // Страница расширения: `chrome.history` — история Astra (см. `extensions::history`).
     #[cfg(windows)]
     let builder = match &extension {
         Some(_) => builder
@@ -365,7 +362,6 @@ fn finish_tab(webview: &WebView, events: &EventLoopProxy<UserEvent>, spec: TabSp
     super::tools::watch_audio(webview, id, events.clone());
     super::zoom::watch(webview, id, events.clone());
     super::split::watch(webview, id, events.clone());
-    crate::reports::watch(webview, crate::reports::Source::Tab);
     super::error_page::install(webview);
     #[cfg(windows)]
     crate::app::extensions::history::listen(webview, id, spec.url, events);
@@ -452,7 +448,6 @@ impl Incognito {
         #[cfg(target_os = "linux")]
         {
             use wry::WebViewExtUnix;
-            crate::net::apply_to(&anchor);
             super::identity::install(&anchor);
             RELATED.with(|r| *r.borrow_mut() = Some(anchor.webview()));
         }
@@ -581,7 +576,7 @@ pub fn pin_scale(webview: &WebView, scale: f64) {
     };
     // SAFETY: контроллер принадлежит живому webview, указатели — на локальные переменные.
     unsafe {
-        // Иначе размер текста, сменённый при открытом Axiom, вернул бы ошибку.
+        // Иначе размер текста, сменённый при открытом Astra, вернул бы ошибку.
         let mut detect = windows_core::BOOL(0);
         if controller
             .ShouldDetectMonitorScaleChanges(&mut detect)
@@ -1108,7 +1103,7 @@ mod args_tests {
         assert_eq!(args.matches("--disable-features=").count(), 1);
         assert_eq!(args.matches("--enable-features=").count(), 1);
         assert!(args.contains("msSmartScreenProtection"));
-        // Без регистрации в диспетчере задач строки движка теряют значок Axiom (#145).
+        // Без регистрации в диспетчере задач строки движка теряют значок Astra (#145).
         assert!(!args.contains("msWindowsTaskManager"));
         assert!(args.contains("--enable-features=WebContentsForceDark"));
         assert!(!browser_args(false).contains("--enable-features="));

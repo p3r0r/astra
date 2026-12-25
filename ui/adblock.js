@@ -181,7 +181,7 @@ function createAdblock(ax) {
       <h4>Реклама</h4>
       <div class="card">
         ${row('Блокировать рекламу', '<span id="abNote"></span>', '<input type="checkbox" class="tg" data-bkey="adblock">', 'data-kw="реклама блокировка блокировщик adblock баннеры ublock фильтры"')}
-        ${row('Обновлять списки фильтров', 'Раз в 4 дня Axiom скачивает свежие EasyList и RuAdList с easylist-downloads.adblockplus.org — только сами списки, ничего о вас. Выключите — останутся списки, встроенные в Axiom', '<input type="checkbox" class="tg" data-bkey="adblock_updates">', 'data-kw="списки фильтров easylist ruadlist обновление реклама"')}
+        ${row('Обновлять списки фильтров', 'Раз в 4 дня Astra скачивает свежие EasyList и RuAdList с easylist-downloads.adblockplus.org — только сами списки, ничего о вас. Выключите — останутся списки, встроенные в Astra', '<input type="checkbox" class="tg" data-bkey="adblock_updates">', 'data-kw="списки фильтров easylist ruadlist обновление реклама"')}
         <div class="srow" data-kw="списки фильтров easylist ruadlist версия проверить"><span class="sl"><b>Списки</b><small id="abLists"></small></span><span class="sc"><button class="btn" data-ab-act="update" id="abUpd">Проверить</button></span></div>
       </div>
       <h4>Сайты без блокировки</h4>

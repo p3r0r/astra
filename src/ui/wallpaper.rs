@@ -8,7 +8,7 @@
 
 use std::{
     fs,
-    io::Write,
+    io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::OnceLock,
 };
@@ -45,8 +45,36 @@ pub fn write_chunk(offset: u64, data: &str) -> Result<u64, &'static str> {
     result
 }
 
+/// Base64 (стандартный алфавит, `=` в конце можно опустить).
+fn base64(s: &str) -> Option<Vec<u8>> {
+    let s = s.trim_end_matches('=').as_bytes();
+    if s.len() % 4 == 1 {
+        return None;
+    }
+    let value = |c: u8| -> Option<u32> {
+        Some(u32::from(match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        }))
+    };
+    let mut out = Vec::with_capacity(s.len() / 4 * 3 + 2);
+    for quad in s.chunks(4) {
+        let mut n = 0;
+        for (k, &c) in quad.iter().enumerate() {
+            n |= value(c)? << (18 - 6 * k);
+        }
+        let [_, a, b, c] = n.to_be_bytes();
+        out.extend_from_slice(&[a, b, c][..quad.len() - 1]);
+    }
+    Some(out)
+}
+
 fn append(path: &Path, offset: u64, data: &str) -> Result<u64, &'static str> {
-    let bytes = crate::reports::base64(data).ok_or(BROKEN)?;
+    let bytes = base64(data).ok_or(BROKEN)?;
     if offset == 0 {
         if !bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
             return Err(BROKEN);
@@ -72,10 +100,7 @@ fn append(path: &Path, offset: u64, data: &str) -> Result<u64, &'static str> {
 pub fn commit() -> Result<(), &'static str> {
     let root = ROOT.get().ok_or(BROKEN)?;
     let part = root.join(PART);
-    let whole = fs::read(&part)
-        .ok()
-        .is_some_and(|b| b.starts_with(&[0xFF, 0xD8, 0xFF]) && b.ends_with(&[0xFF, 0xD9]));
-    if !whole {
+    if !jpeg_complete(&part).unwrap_or(false) {
         let _ = fs::remove_file(&part);
         return Err(BROKEN);
     }
@@ -83,6 +108,16 @@ pub fn commit() -> Result<(), &'static str> {
         let _ = fs::remove_file(&part);
         BROKEN
     })
+}
+
+fn jpeg_complete(path: &Path) -> std::io::Result<bool> {
+    let mut file = fs::File::open(path)?;
+    let mut head = [0; 3];
+    let mut tail = [0; 2];
+    file.read_exact(&mut head)?;
+    file.seek(SeekFrom::End(-2))?;
+    file.read_exact(&mut tail)?;
+    Ok(head == [0xFF, 0xD8, 0xFF] && tail == [0xFF, 0xD9])
 }
 
 /// Картинку убрали: файл из профиля удаляется.

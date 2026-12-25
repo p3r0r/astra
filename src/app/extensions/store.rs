@@ -31,7 +31,7 @@ pub(crate) struct Info {
     pub(super) name: String,
     hosts: Vec<String>,
     permissions: Vec<String>,
-    /// Что не заработает в Axiom (расширения Firefox на API только Firefox).
+    /// Что не заработает в Astra (расширения Firefox на API только Firefox).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) unsupported: Vec<String>,
 }
@@ -103,8 +103,7 @@ pub(super) fn prepare(root: &Path, id: String, chromium: u64) -> Result<Package>
         .append_pair("acceptformat", "crx3")
         .append_pair("x", &format!("id={id}&installsource=ondemand&uc"));
 
-    let mut command = crate::update::curl();
-    crate::net::route_curl(&mut command);
+    let mut command = crate::system::curl::curl();
     let output = command
         .args([
             "--fail",
