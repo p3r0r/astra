@@ -24,15 +24,41 @@
 //! и `window.opener`. По адресу открываем, только если в нём метки слежки
 //! (`tracking`): запрос из движка ушёл бы с ними.
 
+use std::{cell::RefCell, collections::BTreeSet};
+
 use wry::WebView;
+
+thread_local! {
+    static EXCEPTIONS: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
+}
+
+pub fn set_exceptions(sites: BTreeSet<String>) {
+    EXCEPTIONS.with(|current| *current.borrow_mut() = sites);
+}
+
+pub fn exception(origin: &str) -> bool {
+    EXCEPTIONS.with(|sites| sites.borrow().contains(origin))
+}
+
+pub fn tab_allowed(url: &str, private: bool) -> (bool, bool, Option<String>) {
+    let (gesture, frame, site) = request_details(url);
+    let excepted = !private && site.as_deref().is_some_and(exception);
+    let permitted = (web_scheme(url) && (gesture || excepted))
+        || (excepted && url == "about:blank");
+    (permitted, gesture, frame)
+}
 
 /// Можно ли открыть вкладку по запросу сайта.
 ///
 /// Только http(s) и blob: `data:` в новой вкладке — готовая фишинговая страница
 /// под чужим адресом, а `file:` открывал бы сайту локальные файлы.
 pub fn allowed(url: &str) -> bool {
+    web_scheme(url) && user_initiated(url)
+}
+
+fn web_scheme(url: &str) -> bool {
     let scheme = url.split(':').next().unwrap_or("").to_ascii_lowercase();
-    matches!(scheme.as_str(), "http" | "https" | "blob") && user_initiated(url)
+    matches!(scheme.as_str(), "http" | "https" | "blob")
 }
 
 /// Запрос сайта на новое окно, как его увидел наш обработчик.
@@ -44,6 +70,7 @@ struct Asked {
     user: bool,
     /// Адрес фрейма, который просит окно, если движок его сообщил.
     frame: Option<String>,
+    site: Option<String>,
 }
 
 #[cfg(windows)]
@@ -78,19 +105,23 @@ fn by_click(found: Option<&Asked>, hooked: bool) -> bool {
 
 /// Просил ли сайт окно по клику и из какого фрейма (ссылки на приложения
 /// с `target=_blank` тоже идут сюда).
-#[cfg(windows)]
 pub fn request(url: &str) -> (bool, Option<String>) {
+    let (gesture, frame, _) = request_details(url);
+    (gesture, frame)
+}
+
+#[cfg(windows)]
+fn request_details(url: &str) -> (bool, Option<String>, Option<String>) {
     let found = GESTURES.with(|q| take(&mut q.borrow_mut(), url));
     let hooked = HOOKED.load(std::sync::atomic::Ordering::Relaxed);
-    (
-        by_click(found.as_ref(), hooked),
-        found.and_then(|a| a.frame),
-    )
+    let gesture = by_click(found.as_ref(), hooked);
+    let (frame, site) = found.map_or((None, None), |a| (a.frame, a.site));
+    (gesture, frame, site)
 }
 
 #[cfg(not(windows))]
-pub fn request(_url: &str) -> (bool, Option<String>) {
-    (true, None)
+fn request_details(_url: &str) -> (bool, Option<String>, Option<String>) {
+    (true, None, None)
 }
 
 /// Просил ли сайт окно по клику.
@@ -108,7 +139,7 @@ pub fn install(webview: &WebView) {
     use windows_core::{BOOL, Interface, PWSTR};
     use wry::WebViewExtWindows;
 
-    let handler = NewWindowRequestedEventHandler::create(Box::new(|_, args| {
+    let handler = NewWindowRequestedEventHandler::create(Box::new(|sender, args| {
         let Some(args) = args else { return Ok(()) };
         let mut raw = PWSTR::null();
         let mut user = BOOL::default();
@@ -131,6 +162,15 @@ pub fn install(webview: &WebView) {
                 Some(take_pwstr(raw))
             })
             .filter(|source| !source.is_empty());
+        let site = sender.and_then(|sender| {
+            let mut raw = PWSTR::null();
+            // SAFETY: sender — живой WebView2, Source возвращает выделенную строку.
+            unsafe { sender.Source(&mut raw) }.ok()?;
+            super::permissions::origin_of(&take_pwstr(raw))
+        });
+        let site = site.filter(|site| {
+            frame.as_deref().and_then(super::permissions::origin_of).as_ref() == Some(site)
+        });
         GESTURES.with(|q| {
             let mut q = q.borrow_mut();
             if q.len() >= MAX_PENDING {
@@ -140,6 +180,7 @@ pub fn install(webview: &WebView) {
                 url,
                 user: user.as_bool(),
                 frame,
+                site,
             });
         });
         Ok(())
@@ -337,6 +378,7 @@ mod tests {
             url: url.into(),
             user,
             frame: (url == "https://b/").then(|| "https://site.example/page".into()),
+            site: None,
         }
     }
 

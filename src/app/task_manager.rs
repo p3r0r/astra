@@ -4,7 +4,7 @@
 //! вкладки). Здесь — замер и кнопки «Усыпить».
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     time::{Duration, Instant},
 };
 
@@ -25,8 +25,6 @@ pub(super) struct State {
     /// Номер последнего замера: ответы на прежние не считаются.
     serial: u64,
     waiting: Option<Waiting>,
-    /// Вкладки, которые человек усыпил сам: их не держат «не усыплять» и звук.
-    pub(super) manual_sleep: HashSet<TabId>,
 }
 
 struct Waiting {
@@ -193,8 +191,7 @@ impl App {
             tab.sleep_requested = None;
             tab.keep_alive = false;
         }
-        self.tasks.manual_sleep.insert(id);
-        self.request_sleep(id);
+        self.request_sleep(id, true);
     }
 
     /// «Усыпить фоновые»: те же вкладки, что усыпил бы таймер (без звука,
@@ -211,9 +208,8 @@ impl App {
             });
             return;
         }
-        for &id in &ids {
-            self.tasks.manual_sleep.insert(id);
-            self.request_sleep(id);
+        for id in ids {
+            self.request_sleep(id, true);
         }
     }
 }

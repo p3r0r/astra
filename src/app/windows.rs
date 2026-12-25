@@ -39,9 +39,11 @@ pub(super) struct NewWindow {
     pub private: bool,
     /// Что открыть в новом окне без вкладок вместо новой вкладки.
     pub then: Option<Then>,
+    /// Окно установленного веб-приложения (одна вкладка, без оболочки браузера).
+    pub app: Option<InstalledApp>,
 }
 
-/// Что открыть в новом обычном окне, когда открыты только окна инкогнито.
+/// Что открыть в новом обычном окне, когда обычного окна ещё нет.
 pub(super) enum Then {
     /// Настройки, история, загрузки или диспетчер задач.
     Page(&'static str),
@@ -50,12 +52,19 @@ pub(super) enum Then {
 }
 
 impl Win {
-    pub(super) fn new(id: WinId, window: Window, ui: WebView, private: bool) -> Self {
+    pub(super) fn new(
+        id: WinId,
+        window: Window,
+        ui: WebView,
+        private: bool,
+        app: Option<InstalledApp>,
+    ) -> Self {
         let mut win = Self {
             id,
             ui,
             window,
             private,
+            app,
             content: None,
             ai_rect: None,
             overlay: false,
@@ -198,7 +207,7 @@ impl App {
             UserEvent::TabTitle(id, _)
             | UserEvent::PageFocused(id)
             | UserEvent::TabZoom(id, _)
-            | UserEvent::SleepChecked(id, _)
+            | UserEvent::SleepChecked(id, ..)
             | UserEvent::Waking(id, _)
             | UserEvent::MiniEnded(id)
             | UserEvent::PopupClosed(id)
@@ -275,13 +284,13 @@ impl App {
         }
     }
 
-    /// Обычное окно (не инкогнито), где человек сейчас или был последним; `None` —
-    /// открыты только окна инкогнито.
+    /// Обычное окно браузера, где человек сейчас или был последним.
     pub(super) fn normal_window(&self) -> Option<WinId> {
+        let normal = |w: &Win| !w.private && !w.is_app();
         [self.front(), self.last_win]
             .into_iter()
-            .find(|&id| self.win_by(id).is_some_and(|w| !w.private))
-            .or_else(|| self.wins.iter().find(|w| !w.private).map(|w| w.id))
+            .find(|&id| self.win_by(id).is_some_and(normal))
+            .or_else(|| self.wins.iter().find(|w| normal(w)).map(|w| w.id))
     }
 
     /// Настройки, история, загрузки и диспетчер задач — общие и в окне инкогнито не
@@ -301,6 +310,7 @@ impl App {
             at: None,
             private: false,
             then: Some(Then::Page(page)),
+            app: None,
         });
         false
     }
@@ -353,8 +363,9 @@ impl App {
         place: Option<Place>,
         maximized: bool,
         private: bool,
+        app: Option<InstalledApp>,
     ) -> Result<WinId> {
-        let window = build_window(target, place, maximized, private)?;
+        let window = build_window(target, place, maximized, private, app.as_ref())?;
         let id = self.next_win;
         self.next_win += 1;
         #[cfg(any(windows, target_os = "linux"))]
@@ -370,7 +381,15 @@ impl App {
             theme: self.settings.colors.theme(),
             force_dark: self.force_dark,
         };
-        let ui = build_ui(&window, &mut self.context, &self.events, look, id, private)?;
+        let ui = build_ui(
+            &window,
+            &mut self.context,
+            &self.events,
+            look,
+            id,
+            private,
+            app.is_some(),
+        )?;
         // Интерфейс нового окна — так же, как первого (см. `App::new`).
         #[cfg(target_os = "linux")]
         if self.settings.ui_cpu {
@@ -392,7 +411,7 @@ impl App {
         if private {
             self.tabs.mark_private(id);
         }
-        self.wins.push(Win::new(id, window, ui, private));
+        self.wins.push(Win::new(id, window, ui, private, app));
         // Интерфейс так и не сказал `ready` — окно всё равно показать (как первое).
         let events = self.events.clone();
         std::thread::spawn(move || {
@@ -409,7 +428,7 @@ impl App {
         target: &EventLoopWindowTarget<UserEvent>,
         saved: &SavedWindow,
     ) -> Option<WinId> {
-        match self.create_window(target, saved.place, saved.maximized, false) {
+        match self.create_window(target, saved.place, saved.maximized, false, None) {
             Ok(id) => Some(id),
             Err(err) => {
                 eprintln!("окно из сессии не открылось: {err:#}");
@@ -428,6 +447,20 @@ impl App {
                 });
             }
         }
+        // Ярлык приложения при закрытой Astra и без сессии: пустое окно браузера,
+        // созданное для запуска, уступает место окну приложения.
+        if self.startup_app_only {
+            self.startup_app_only = false;
+            if self.wins.iter().any(|w| w.app.is_some())
+                && self
+                    .wins
+                    .iter()
+                    .any(|w| w.id == FIRST_WIN && w.app.is_none())
+            {
+                self.discard_startup_placeholder(FIRST_WIN);
+                self.deferred_browser_session = true;
+            }
+        }
     }
 
     fn open_window(
@@ -435,9 +468,15 @@ impl App {
         target: &EventLoopWindowTarget<UserEvent>,
         request: NewWindow,
     ) -> Result<()> {
+        let NewWindow {
+            tabs: raw_tabs,
+            at: req_at,
+            private,
+            mut then,
+            app,
+        } = request;
         // Вкладки могли закрыть, пока окно ждало своей очереди.
-        let tabs: Vec<TabId> = request
-            .tabs
+        let tabs: Vec<TabId> = raw_tabs
             .into_iter()
             .filter(|&id| self.tabs.get(id).is_some())
             .collect();
@@ -454,7 +493,7 @@ impl App {
             let size = from.window.inner_size();
             (size.width, size.height)
         });
-        let at = request.at.or_else(|| {
+        let at = req_at.or_else(|| {
             let shift = (CASCADE * scale) as i32;
             from.place
                 .map(|p| PhysicalPosition::new(p.x + shift, p.y + shift))
@@ -465,23 +504,55 @@ impl App {
             w: size.0,
             h: size.1,
         });
-        let win = self.create_window(target, place, false, request.private)?;
+        let restore = self.deferred_browser_session && !private && app.is_none();
+        let session = if restore {
+            Session::load(&self.paths).map(|s| {
+                if self.settings.restore_tabs { s } else { s.pinned_only() }
+            })
+        } else {
+            None
+        };
+        let saved = session.as_ref().and_then(|s| s.windows.first());
+        let place = saved.and_then(|w| w.place).or(place);
+        let maximized = restore
+            && (saved.is_none_or(|w| w.maximized) || self.settings.start_maximized);
+        let mut win = self.create_window(target, place, maximized, private, app.clone())?;
+        if restore {
+            self.deferred_browser_session = false;
+            let open = match then.as_ref() {
+                Some(Then::External(urls)) => urls.as_slice(),
+                _ => &[],
+            };
+            self.restore_session(target, win, session, open);
+            if matches!(then, Some(Then::External(_))) {
+                then = None;
+            }
+            win = self.cur;
+        }
         if tabs.is_empty() {
             self.enter(win);
-            match request.then {
-                Some(Then::Page(crate::tabs::SETTINGS)) => self.open_settings(),
-                Some(Then::Page(crate::tabs::HISTORY)) => self.open_history(false),
-                Some(Then::Page(crate::tabs::TASKS)) => self.open_tasks(),
-                Some(Then::Page(crate::tabs::DOWNLOADS)) => self.open_downloads(),
-                Some(Then::External(urls)) => self.open_external(&urls),
-                Some(Then::Page(_)) | None => {}
-            }
-            self.enter(win);
-            if self.tabs.count(win) == 0 {
+            if let Some(app) = app {
+                // У окна приложения ровно одна вкладка — его страница.
                 let id = self
                     .tabs
-                    .add(win, NEWTAB.into(), String::new(), false, None);
+                    .add(win, app.url, app.name, false, None);
                 self.activate(id);
+            } else {
+                match then {
+                    Some(Then::Page(crate::tabs::SETTINGS)) => self.open_settings(),
+                    Some(Then::Page(crate::tabs::HISTORY)) => self.open_history(false),
+                    Some(Then::Page(crate::tabs::TASKS)) => self.open_tasks(),
+                    Some(Then::Page(crate::tabs::DOWNLOADS)) => self.open_downloads(),
+                    Some(Then::External(urls)) => self.open_external(&urls),
+                    Some(Then::Page(_)) | None => {}
+                }
+                self.enter(win);
+                if self.tabs.count(win) == 0 {
+                    let id = self
+                        .tabs
+                        .add(win, NEWTAB.into(), String::new(), false, None);
+                    self.activate(id);
+                }
             }
         }
         for (i, id) in tabs.into_iter().enumerate() {
@@ -500,6 +571,7 @@ impl App {
             at: None,
             private,
             then: None,
+            app: None,
         });
     }
 
@@ -517,6 +589,7 @@ impl App {
             at: None,
             private: self.tabs.is_private(id),
             then: None,
+            app: None,
         });
     }
 
@@ -543,8 +616,9 @@ impl App {
         if let Some(screen) = screen
             && let Some(target) = self.window_at(screen, from)
             && let Some(w) = self.win_by(target)
-            // В полосу окна другого вида (обычного или инкогнито) вкладка не встаёт.
+            // В полосу окна другого вида (обычного, инкогнито или приложения) вкладка не встаёт.
             && w.private == private
+            && w.app.is_none()
             && let Some((x, y)) = w.to_local(screen)
         {
             // Над страницей другого окна вкладка не встаёт в полосу — как в Chrome,
@@ -578,6 +652,7 @@ impl App {
             at,
             private,
             then: None,
+            app: None,
         });
     }
 
@@ -615,7 +690,7 @@ impl App {
         self.wins
             .iter()
             .rev()
-            .find(|w| w.id != except && w.covers(screen))
+            .find(|w| w.id != except && w.app.is_none() && w.covers(screen))
             .map(|w| w.id)
     }
 
@@ -647,8 +722,8 @@ impl App {
             return;
         };
         // Страница инкогнито живёт в своём окружении движка: в обычное окно она не
-        // переезжает, и наоборот.
-        if to.private != self.tabs.is_private(id) {
+        // переезжает, и наоборот. В окне приложения всегда одна вкладка.
+        if to.private != self.tabs.is_private(id) || to.app.is_some() {
             return;
         }
         if from == win {
@@ -724,6 +799,16 @@ impl App {
     /// Закрывает окно `win` вместе с его вкладками (`remember` — для Ctrl+Shift+T).
     /// Последнее окно не закрывает: это выход из Astra.
     pub(super) fn close_window_now(&mut self, win: WinId, remember: bool) {
+        self.close_window_now_with(win, remember, true);
+    }
+
+    /// Пустое окно, созданное для запуска ярлыком приложения: убрать, не трогая
+    /// сохранённую сессию обычного браузера.
+    fn discard_startup_placeholder(&mut self, win: WinId) {
+        self.close_window_now_with(win, false, false);
+    }
+
+    fn close_window_now_with(&mut self, win: WinId, remember: bool, save: bool) {
         if self.wins.len() < 2 {
             self.quit = true;
             return;
@@ -731,9 +816,18 @@ impl App {
         let Some(index) = self.wins.iter().position(|w| w.id == win) else {
             return;
         };
-        // Закрывают последнее обычное окно, а окна инкогнито ещё открыты: сессия
-        // запоминает его, как при выходе из Astra, — окна инкогнито её уже не меняют.
-        if !self.wins[index].private && self.wins.iter().filter(|w| !w.private).count() == 1 {
+        // Закрывают последнее обычное окно, а окна инкогнито или приложений ещё
+        // открыты: сессия запоминает его, как при выходе из Astra, — остальные её не меняют.
+        if save
+            && !self.wins[index].private
+            && self.wins[index].app.is_none()
+            && self
+                .wins
+                .iter()
+                .filter(|w| !w.private && w.app.is_none())
+                .count()
+                == 1
+        {
             self.save_session();
         }
         self.enter(win);
@@ -846,10 +940,11 @@ impl App {
 
     /// Окна для сессии: окно, где человек сейчас, — последним, чтобы при запуске
     /// оно открылось поверх остальных.
-    /// Окна инкогнито в сессию не попадают.
+    /// Окна инкогнито и приложений в сессию не попадают: они открываются своим
+    /// запуском и не должны восстанавливаться вместе с обычным браузером.
     pub(super) fn session_windows(&self) -> Vec<(&Win, Vec<&crate::tabs::Tab>)> {
         let front = self.front();
-        let normal = || self.wins.iter().filter(|w| !w.private);
+        let normal = || self.wins.iter().filter(|w| !w.private && w.app.is_none());
         let mut order: Vec<&Win> = normal().filter(|w| w.id != front).collect();
         order.extend(normal().filter(|w| w.id == front));
         order

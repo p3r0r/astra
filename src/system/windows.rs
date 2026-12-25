@@ -135,11 +135,58 @@ fn start_menu_link() -> Option<PathBuf> {
 /// программу трояном.
 fn shortcut(exe: &std::path::Path) -> Result<()> {
     let link = start_menu_link().ok_or_else(|| anyhow!("не найдена папка меню «Пуск»"))?;
-    write_link(exe, &link)
+    write_link(exe, &link, "", APP)
 }
 
-/// Ярлык `link` на `exe` со значком из него.
-fn write_link(exe: &Path, link: &Path) -> Result<()> {
+/// Ярлыки установленного веб-приложения: в меню «Пуск → Astra Apps» и на рабочем столе.
+pub fn app_shortcuts(app: &crate::storage::apps::InstalledApp) -> Result<()> {
+    let exe = std::env::current_exe().context("не найден путь к astra.exe")?;
+    let data = directories::BaseDirs::new()
+        .context("не найдена папка данных пользователя")?
+        .data_dir()
+        .join(r"Microsoft\Windows\Start Menu\Programs\Astra Apps");
+    let file = format!("{} - {}.lnk", shortcut_stem(&app.name), app.id);
+    let description = format!("{} — приложение Astra", app.name);
+    let arg = app.launch_arg();
+    write_link(&exe, &data.join(&file), &arg, &description)?;
+    if let Some(desktop) = directories::UserDirs::new()
+        .and_then(|d| d.desktop_dir().map(Path::to_path_buf))
+    {
+        if let Err(err) = write_link(&exe, &desktop.join(&file), &arg, &description) {
+            eprintln!("ярлык на рабочем столе не создан: {err:#}");
+        }
+    }
+    Ok(())
+}
+
+/// Имя файла ярлыка без запрещённых в Windows знаков; зарезервированные имена устройств
+/// получают префикс, чтобы «CON.lnk» не оказался недопустимым путём.
+fn shortcut_stem(name: &str) -> String {
+    let mut stem: String = name
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    stem = stem.split_whitespace().collect::<Vec<_>>().join(" ");
+    stem = stem.trim_end_matches([' ', '.']).chars().take(80).collect();
+    if stem.is_empty() {
+        return "Astra".into();
+    }
+    let upper = stem.to_ascii_uppercase();
+    let reserved = matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (upper.len() == 4
+            && (upper.starts_with("COM") || upper.starts_with("LPT"))
+            && upper.as_bytes()[3].is_ascii_digit());
+    if reserved { format!("_{stem}") } else { stem }
+}
+
+/// Ярлык `link` на `exe` со значком из него; `args` — аргументы командной строки.
+fn write_link(exe: &Path, link: &Path, args: &str, description: &str) -> Result<()> {
     use windows::{
         Win32::{
             System::Com::{
@@ -163,7 +210,10 @@ fn write_link(exe: &Path, link: &Path) -> Result<()> {
             let shell: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
             shell.SetPath(&HSTRING::from(exe.as_os_str()))?;
             shell.SetIconLocation(&HSTRING::from(exe.as_os_str()), 0)?;
-            shell.SetDescription(&HSTRING::from(APP))?;
+            if !args.is_empty() {
+                shell.SetArguments(&HSTRING::from(args))?;
+            }
+            shell.SetDescription(&HSTRING::from(description))?;
             if let Some(dir) = exe.parent() {
                 shell.SetWorkingDirectory(&HSTRING::from(dir.as_os_str()))?;
             }
@@ -243,12 +293,21 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let exe = std::env::current_exe()?;
         let link = dir.path().join("Programs").join("Astra.lnk");
-        write_link(&exe, &link)?;
+        write_link(&exe, &link, "", APP)?;
         let bytes = fs::read(&link)?;
         // Заголовок .lnk: размер 0x4C и CLSID ShellLink.
         assert!(bytes.len() > 0x4C);
         assert_eq!(&bytes[..4], &[0x4C, 0, 0, 0]);
         Ok(())
+    }
+
+    #[test]
+    fn app_shortcut_names_are_valid_files() {
+        assert_eq!(shortcut_stem("YouTube: Music?"), "YouTube Music");
+        assert_eq!(shortcut_stem("  ... "), "Astra");
+        assert_eq!(shortcut_stem("CON"), "_CON");
+        assert_eq!(shortcut_stem("lpt1"), "_lpt1");
+        assert_eq!(shortcut_stem("My. App."), "My. App");
     }
 
     #[test]

@@ -36,10 +36,8 @@ impl IpcError {
             Self::TooLarge(_) | Self::Invalid("appearance") => {
                 Some("Свой CSS слишком большой — настройки не сохранены")
             }
-            Self::Invalid("input" | "query" | "report") => Some("Слишком длинный текст"),
-            Self::Invalid("report_empty") => Some("Опишите, что не работает"),
+            Self::Invalid("input" | "query") => Some("Слишком длинный текст"),
             Self::Invalid("beta_contact") => Some("Напишите, как с вами связаться"),
-            Self::Invalid("proxy") => Some("Слишком длинный адрес прокси"),
             _ => None,
         }
     }
@@ -185,18 +183,6 @@ pub struct SettingsIn {
     /// Подсказки поисковой системы. Нет поля — не менять.
     #[serde(default)]
     pub search_suggest: Option<bool>,
-    /// Помощник спрашивает ИИ. Нет поля — не менять.
-    #[serde(default)]
-    pub helper_ai: Option<bool>,
-    /// База OpenAI-совместимого API помощника. Нет поля — не менять.
-    #[serde(default)]
-    pub ai_api_base: Option<String>,
-    /// Ключ API помощника. Нет поля — не менять.
-    #[serde(default)]
-    pub ai_api_key: Option<String>,
-    /// Имя модели помощника. Нет поля — не менять.
-    #[serde(default)]
-    pub ai_model: Option<String>,
     /// Новый разговор в панели ИИ при каждом открытии. Нет поля или null — не менять.
     #[serde(default)]
     pub ai_new_chat: Option<bool>,
@@ -292,10 +278,6 @@ pub enum UiCmd {
         open: bool,
         #[serde(default)]
         query: Option<String>,
-    },
-    /// Вопрос из строки панели ИИ: в идущий разговор, а нет его — новый.
-    AiAsk {
-        query: String,
     },
     /// «Новый разговор» в шапке панели ИИ.
     AiNew,
@@ -501,12 +483,6 @@ pub enum UiCmd {
     },
     /// «Усыпить фоновые»: все вкладки, которые можно усыпить.
     TasksSleepAll,
-    /// Вопрос помощника модели: тело запроса к посреднику (JSON, см. `agent`).
-    /// Ответ — `ToUi::AgentReply` с тем же `id`.
-    AgentAsk {
-        id: u32,
-        body: String,
-    },
     Suggest {
         q: String,
     },
@@ -576,6 +552,10 @@ pub enum UiCmd {
         replace: Option<String>,
     },
     /// «Открепить» в меню плитки и крестик на закреплённой плитке.
+    MovePin {
+        url: String,
+        target: String,
+    },
     UnpinSite {
         url: String,
     },
@@ -584,6 +564,10 @@ pub enum UiCmd {
         id: u64,
     },
     DuplicateTab {
+        id: u64,
+    },
+    /// «Установить как приложение…» в меню вкладки: ярлык и окно без оболочки.
+    InstallApp {
         id: u64,
     },
     /// «Закрепить вкладку» и «Открепить вкладку» в меню вкладки.
@@ -906,12 +890,15 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
         }
         UiCmd::Navigate { input } => short(input, MAX_INPUT, "input")?,
         UiCmd::NewTab { input: Some(input) } => short(input, MAX_INPUT, "input")?,
-        UiCmd::Ai { query: Some(q), .. } | UiCmd::AiAsk { query: q } => {
+        UiCmd::Ai { query: Some(q), .. } => {
             short(q, MAX_INPUT, "query")?
         }
         UiCmd::Suggest { q } | UiCmd::Find { q, .. } => short(q, 2048, "query")?,
-        UiCmd::AgentAsk { body, .. } => short(body, crate::agent::MAX_BODY, "agent")?,
         UiCmd::HideSite { url, .. } | UiCmd::UnpinSite { url } => short(url, 2048, "site")?,
+        UiCmd::MovePin { url, target } => {
+            short(url, 2048, "site")?;
+            short(target, 2048, "target")?;
+        }
         UiCmd::PinSite {
             url,
             title,
@@ -1328,7 +1315,6 @@ pub enum ToUi<'a> {
         active: Option<u64>,
         ai_open: bool,
         /// В панели ИИ идёт разговор (а не стартовая страница AI Mode).
-        ai_chat: bool,
         can_restore: bool,
         /// Плитки новой вкладки; `None`, пока активна обычная страница.
         top_sites: Option<Vec<Site>>,
@@ -1340,9 +1326,11 @@ pub enum ToUi<'a> {
         spaces: Vec<SpaceView<'a>>,
         /// Открытое пространство: в полосе — только его вкладки.
         space: Option<u64>,
+        /// Окно установленного веб-приложения: интерфейс скрывает вкладки и адресную строку.
+        app: Option<&'a crate::storage::apps::InstalledApp>,
     },
     /// Цвета страницы Google в панели ИИ: панель красится в них.
-    AiLook(&'a crate::ai_panel::composer::Look),
+    AiLook(&'a crate::ai_panel::look::Look),
     /// Из меню вкладки создана группа: интерфейс открывает её меню, чтобы назвать её.
     GroupCreated {
         id: u64,
@@ -1372,13 +1360,6 @@ pub enum ToUi<'a> {
     Completions {
         q: &'a str,
         items: &'a [String],
-    },
-    /// Ответ модели на вопрос помощника `id` или почему его нет (`off`, `net`,
-    /// `limit`, `slow`, `upstream`, `bad`).
-    AgentReply {
-        id: u32,
-        reply: Option<&'a serde_json::Value>,
-        error: Option<&'a str>,
     },
     Hotkey {
         action: String,
@@ -2133,6 +2114,11 @@ mod tests {
             parse(r#"{"cmd":"duplicate_tab","id":2}"#),
             Ok(UiCmd::DuplicateTab { id: 2 })
         ));
+        assert!(matches!(
+            parse(r#"{"cmd":"install_app","id":2}"#),
+            Ok(UiCmd::InstallApp { id: 2 })
+        ));
+        assert!(parse(r#"{"cmd":"install_app","id":-1}"#).is_err());
         assert!(matches!(
             parse(r#"{"cmd":"toggle_mute","id":3}"#),
             Ok(UiCmd::ToggleMute { id: 3 })

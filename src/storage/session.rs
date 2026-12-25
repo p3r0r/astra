@@ -122,6 +122,9 @@ pub struct SavedWindow {
     /// Рабочие пространства окна по порядку. Пусто — у окна одно «Основное».
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spaces: Vec<SavedSpace>,
+    /// Метка окна мини-приложения в старых сессиях.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<crate::storage::apps::InstalledApp>,
 }
 
 /// Место окна на экране в физических пикселях: левый верхний угол и размер.
@@ -156,6 +159,7 @@ impl Session {
                 place,
                 maximized: false,
                 spaces: Vec::new(),
+                app: None,
             }];
         }
         // Вкладки настроек, истории, диспетчера задач и загрузок восстанавливаются
@@ -165,6 +169,10 @@ impl Session {
         let mut kept_tabs = Vec::new();
         let mut windows = Vec::new();
         for window in &self.windows {
+            if window.app.is_some() {
+                tabs.by_ref().take(window.tabs).for_each(drop);
+                continue;
+            }
             let mut kept = Vec::new();
             // Выброшенные вкладки левее активной сдвигают её номер.
             let mut active = window.active;
@@ -302,6 +310,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn legacy_app_window_does_not_hide_browser_pins() {
+        let session: Session = serde_json::from_str(
+            r#"{
+                "tabs": [
+                    {"url":"https://app.example/", "title":"App"},
+                    {"url":"https://mail.example/", "title":"Mail", "pinned":true}
+                ],
+                "active":0,
+                "windows": [
+                    {"tabs":1, "app":{"id":"0123456789abcdef","name":"App","url":"https://app.example/"}},
+                    {"tabs":1}
+                ]
+            }"#,
+        )
+        .unwrap();
+        let pins = session.normalized().unwrap().pinned_only();
+        assert_eq!(pins.tabs.len(), 2);
+        assert_eq!(pins.tabs[0].url, "https://mail.example/");
+        assert!(pins.tabs[0].pinned);
+    }
+
+    #[test]
     fn pinned_only_keeps_first_window_and_its_pinned_tabs() {
         let mut pinned = tab("https://mail.example/");
         pinned.pinned = true;
@@ -321,6 +351,7 @@ mod tests {
                     place: None,
                     maximized: true,
                     spaces: Vec::new(),
+                    app: None,
                 },
                 SavedWindow {
                     tabs: 1,
@@ -328,6 +359,7 @@ mod tests {
                     place: None,
                     maximized: false,
                     spaces: Vec::new(),
+                    app: None,
                 },
             ],
             groups: vec![SavedGroup {
@@ -758,6 +790,7 @@ mod tests {
                     place: Some(place),
                     maximized: false,
                     spaces: Vec::new(),
+                    app: None,
                 },
                 SavedWindow {
                     tabs: 1,
@@ -765,6 +798,7 @@ mod tests {
                     place: None,
                     maximized: true,
                     spaces: Vec::new(),
+                    app: None,
                 },
             ],
         };

@@ -873,6 +873,14 @@ impl App {
     ) {
         #[cfg(windows)]
         {
+            let win = self.tabs.win_of(from).unwrap_or(self.cur);
+            // Окно приложения не показывает вкладок: его ссылки открываются в браузере.
+            if self.win_by(win).is_some_and(|w| w.is_app()) {
+                drop(crate::tabs::popups::take_linked(id));
+                self.enter(win);
+                self.open_in_browser_window(vec![url]);
+                return;
+            }
             let background = match background {
                 Some(background) => background,
                 None => {
@@ -900,7 +908,6 @@ impl App {
                 return;
             };
             // Окно сайта создано в служебном окне — вкладкой оно встаёт в окно открывшей.
-            let win = self.tabs.win_of(from).unwrap_or(self.cur);
             // Открывшую уже закрыли, а окно здесь другого вида: страница инкогнито
             // не встаёт в обычное окно, и наоборот.
             if self.tabs.is_private_window(win) != private {
@@ -976,6 +983,11 @@ impl App {
         }
         let at = from.and_then(|f| self.tabs.child_index(f));
         let win = from.and_then(|f| self.tabs.win_of(f)).unwrap_or(self.cur);
+        if self.win_by(win).is_some_and(|w| w.is_app()) {
+            self.enter(win);
+            self.open_in_browser_window(vec![url]);
+            return;
+        }
         // Вкладка со страницы вкладки группы встаёт в ту же группу.
         let group = from.and_then(|f| self.tabs.group_of(f));
         self.enter(win);

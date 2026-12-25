@@ -95,7 +95,7 @@ fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
 }
 
 #[cfg(windows)]
-pub use self::windows::{install, is_default_browser, uninstall};
+pub use self::windows::{app_shortcuts, install, is_default_browser, uninstall};
 
 /// Делает Astra браузером по умолчанию. `Ok(true)` — готово сразу,
 /// `Ok(false)` — открыты системные параметры, выбор за пользователем.

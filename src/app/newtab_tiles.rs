@@ -62,11 +62,21 @@ impl App {
 
     /// «Открепить» и крестик на закреплённой плитке.
     pub(super) fn unpin_site(&mut self, url: &str) {
-        if !self.pinned.unpin(url) {
-            return;
+        if self.pinned.unpin(url) {
+            self.save_pins();
         }
+    }
+
+    pub(super) fn move_pin(&mut self, url: &str, target: &str) {
+        if !self.win().private && self.pinned.move_to(url, target) {
+            self.save_pins();
+        }
+    }
+
+    fn save_pins(&mut self) {
         if let Err(err) = self.pinned.save(&self.paths) {
             eprintln!("закреплённые сайты не сохранены: {err:#}");
+            self.send(&ToUi::Toast { text: "Не удалось сохранить плитки" });
         }
         self.push_state();
     }

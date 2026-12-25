@@ -11,6 +11,25 @@
 //! Страницы со своей тёмной темой (`color-scheme: dark`) Chromium и так не трогает,
 //! их скрипт тоже не трогает.
 
+/// Переопределение Chromium для текущего WebView, без перезагрузки страницы.
+#[cfg(windows)]
+pub fn apply_override(webview: &wry::WebView, enabled: bool) -> bool {
+    use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
+    use windows_core::HSTRING;
+    use wry::WebViewExtWindows;
+
+    let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
+    let params = if enabled { r#"{"enabled":true}"# } else { r#"{"enabled":false}"# };
+    // SAFETY: ядро WebView и параметры живут до конца вызова.
+    unsafe {
+        webview.webview().CallDevToolsProtocolMethod(
+            &HSTRING::from("Emulation.setAutoDarkModeOverride"),
+            &HSTRING::from(params),
+            &done,
+        )
+    }.is_ok()
+}
+
 /// Скрипт для вкладок; подключается, только когда затемнение включено.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const PAGE_SCRIPT: &str = r#"(() => {

@@ -73,12 +73,16 @@ fn stays(u: &Url) -> bool {
     }
 }
 
-/// Страница AI Mode: `/search` с `udm=50` (по первому `udm` в адресе).
+/// Старт AI Mode, его переадресация и выдача `/search?udm=50`.
 fn ai_mode(u: &Url) -> bool {
-    u.path().trim_end_matches('/') == "/search"
-        && u.query_pairs()
-            .find(|(k, _)| k == "udm")
-            .is_some_and(|(_, v)| v == "50")
+    let has = |key, value| u.query_pairs().find(|(k, _)| k == key)
+        .is_some_and(|(_, v)| v == value);
+    match u.path().trim_end_matches('/') {
+        "/ai" => u.scheme() == "https",
+        "/webhp" => u.scheme() == "https" && has("aep", "11"),
+        "/search" => has("udm", "50"),
+        _ => false,
+    }
 }
 
 /// `dir` и всё под ним: `/sorry`, `/sorry/index`, но не `/sorryx`.
@@ -179,6 +183,7 @@ mod tests {
         assert_eq!(decide(omnibox::AI_HOME), Nav::Stay);
         assert_eq!(decide(&omnibox::ai_url("как дела?")), Nav::Stay);
         for url in [
+            "https://www.google.com/webhp?aep=11",
             "https://www.google.com/search?udm=50&q=rust&mstk=AUtExfB&csuir=1",
             "https://www.google.com/search?q=rust&udm=50",
             "https://google.com/search?udm=50",

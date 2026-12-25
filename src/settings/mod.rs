@@ -64,15 +64,8 @@ pub struct Settings {
     /// Подсказки поисковой системы в адресной строке: набранное уходит в неё
     /// ещё до Enter (см. `suggest`, PRIVACY.md).
     pub search_suggest: bool,
-    /// Помощник спрашивает свою модель ИИ (см. `agent`).
-    pub helper_ai: bool,
-    /// База OpenAI-совместимого API для помощника: `https://api.openai.com/v1`
-    /// или свой сервер. Пусто — помощник не спрашивает ИИ.
-    pub ai_api_base: String,
-    /// Ключ API (шлётся как `Authorization: Bearer …`).
-    pub ai_api_key: String,
-    /// Имя модели, например `gpt-4o-mini`.
-    pub ai_model: String,
+    /// Исключения блокировки всплывающих окон, по точному origin.
+    pub popup_sites: std::collections::BTreeSet<String>,
     /// Закрытая панель ИИ при следующем открытии начинает новый разговор,
     /// а не показывает прежний (см. `App::ai_step`).
     pub ai_new_chat: bool,
@@ -148,10 +141,7 @@ impl Default for Settings {
             search_custom: String::new(),
             double_search: true,
             search_suggest: true,
-            helper_ai: true,
-            ai_api_base: String::new(),
-            ai_api_key: String::new(),
-            ai_model: String::new(),
+            popup_sites: Default::default(),
             ai_new_chat: true,
             ai_google_header: false,
             newtab_frequent: true,
@@ -218,18 +208,6 @@ impl Settings {
         }
         if let Some(on) = incoming.search_suggest {
             self.search_suggest = on;
-        }
-        if let Some(on) = incoming.helper_ai {
-            self.helper_ai = on;
-        }
-        if let Some(base) = incoming.ai_api_base {
-            self.ai_api_base = base.trim().to_string();
-        }
-        if let Some(key) = incoming.ai_api_key {
-            self.ai_api_key = key.trim().to_string();
-        }
-        if let Some(model) = incoming.ai_model {
-            self.ai_model = model.trim().to_string();
         }
         if let Some(on) = incoming.ai_new_chat {
             self.ai_new_chat = on;
@@ -600,31 +578,12 @@ mod tests {
     }
 
     #[test]
-    fn ai_api_settings_apply() -> serde_json::Result<()> {
-        assert!(Settings::default().ai_api_base.is_empty());
-        let with = |extra: serde_json::Value| -> serde_json::Result<SettingsIn> {
-            let mut v = serde_json::json!({
-                "appearance": {}, "double_search": true,
-                "sleep_minutes": 5, "live_tabs": 3,
-            });
-            if let (Some(v), Some(extra)) = (v.as_object_mut(), extra.as_object()) {
-                v.extend(extra.clone());
-            }
-            serde_json::from_value(v)
-        };
-        let mut s = Settings::default();
-        s.apply(with(serde_json::json!({
-            "ai_api_base": " https://api.openai.com/v1 ",
-            "ai_api_key": " sk-test ",
-            "ai_model": " gpt-4o-mini ",
-        }))?);
-        assert_eq!(s.ai_api_base, "https://api.openai.com/v1");
-        assert_eq!(s.ai_api_key, "sk-test");
-        assert_eq!(s.ai_model, "gpt-4o-mini");
-        // Интерфейс без полей их не трогает.
-        s.apply(with(serde_json::json!({}))?);
-        assert_eq!(s.ai_api_base, "https://api.openai.com/v1");
-        assert_eq!(s.ai_model, "gpt-4o-mini");
+    fn old_assistant_fields_are_no_longer_written() -> serde_json::Result<()> {
+        let settings: Settings = serde_json::from_str(
+            r#"{"ai_api_key":"obsolete","double_search":false}"#,
+        )?;
+        assert!(!settings.double_search);
+        assert!(serde_json::to_value(settings)?.get("ai_api_key").is_none());
         Ok(())
     }
 }

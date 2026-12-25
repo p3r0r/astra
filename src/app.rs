@@ -1,9 +1,9 @@
 //! Состояние браузера и обработка событий главного цикла.
 
 mod adblock;
-mod agent;
 mod ai_tabs;
 mod app_links;
+mod apps;
 mod bookmarks_bar;
 mod downloads_page;
 #[cfg(windows)]
@@ -45,6 +45,7 @@ use crate::{
     settings::Settings,
     storage::{
         Paths,
+        apps::InstalledApp,
         bookmarks::Bookmarks,
         history::History,
         import::{self, Browser},
@@ -86,6 +87,8 @@ pub(crate) struct Win {
     window: Window,
     /// Окно инкогнито (см. `app/windows.rs`).
     private: bool,
+    /// Установленное веб-приложение: интерфейс скрывает браузерную оболочку.
+    app: Option<InstalledApp>,
     /// Область контента и панели ИИ от интерфейса (логические px).
     content: Option<Rect>,
     ai_rect: Option<Rect>,
@@ -136,7 +139,7 @@ pub struct App {
     /// Окно, в котором панель ИИ (она одна: открывают в другом окне — переезжает туда).
     ai_win: WinId,
     /// Цвета страницы Google в панели ИИ: интерфейс нового окна получает их сразу.
-    ai_look: Option<crate::ai_panel::composer::Look>,
+    ai_look: Option<crate::ai_panel::look::Look>,
     /// Скрытый webview профиля вкладок: через него идут расширения, разрешения и
     /// история движка. Расширений нет — закрыт, чтобы не держать процесс движка
     /// (см. `App::drop_idle_extension_host`); понадобится — `App::extension_host`.
@@ -187,6 +190,10 @@ pub struct App {
     next_win: WinId,
     /// Окна, которые надо открыть: их создают в главном цикле (`open_windows`).
     pending_windows: Vec<windows::NewWindow>,
+    /// Запуск ярлыком приложения без сессии: первое пустое окно браузера закрыть,
+    /// когда откроется окно приложения.
+    startup_app_only: bool,
+    deferred_browser_session: bool,
     events: EventLoopProxy<UserEvent>,
     paths: Paths,
     settings: Settings,
@@ -236,10 +243,9 @@ impl App {
         event_loop: &EventLoop<UserEvent>,
         paths: Paths,
         open: &[String],
-        updated_from: Option<system::version::Version>,
         relaunched: bool,
     ) -> Result<Self> {
-        let mut settings = Settings::load(&paths);
+        let settings = Settings::load(&paths);
         downloads::set_folder(&settings.download_dir);
         let events = event_loop.create_proxy();
         // Движок блокировщика собирается в фоне, пока строятся окно и интерфейс:
@@ -255,15 +261,27 @@ impl App {
         // «Восстанавливать вкладки» выключено — только окно и закреплённые вкладки,
         // но не после обновления, перезапуска самим Astra и вылета: там вкладки ждут.
         let restore = settings.restore_tabs || relaunched;
-        let session = Session::load(&paths).map(|s| if restore { s } else { s.pinned_only() });
+        // Запуск ярлыком приложения не восстанавливает окна обычного браузера:
+        // только мини-приложение. Обычная сессия остаётся на диске до запуска Astra.
+        let app_only_launch = !open.is_empty()
+            && open
+                .iter()
+                .all(|arg| arg.starts_with(apps::APP_ARG_PREFIX))
+            && apps::has_installed_app_arg(&paths, open);
+        let session = if app_only_launch {
+            None
+        } else {
+            Session::load(&paths).map(|s| if restore { s } else { s.pinned_only() })
+        };
         let first = session
             .as_ref()
-            .and_then(|s| s.windows().next().map(|(w, _)| w.clone()))
+            .and_then(|s| s.windows.first().cloned())
             .unwrap_or_default();
+        let startup_app_only = app_only_launch;
         // Развёрнутым — если так было, если так просят настройки и в самый первый раз
         // (сессии ещё нет): окно 1280×820 на большом экране выглядит островком.
         let maximized = first.maximized || settings.start_maximized || session.is_none();
-        let window = build_window(event_loop, first.place, maximized, false)?;
+        let window = build_window(event_loop, first.place, maximized, false, None)?;
         // Окна, которые открывают сайты, создаются в этом окне, а потом переезжают
         // в окно своей вкладки.
         #[cfg(windows)]
@@ -275,6 +293,7 @@ impl App {
         let mut context = WebContext::new(Some(paths.webview_data()));
         // Папки прежнего «прокси только для ИИ» больше никому не нужны.
         crate::storage::drop_ai_data(&paths.root);
+        crate::tabs::popups::set_exceptions(settings.popup_sites.clone());
         let force_dark = settings.force_dark;
         let ui_look = Look {
             background: ipc::parse_hex(&settings.colors.window).unwrap_or((20, 20, 24, 255)),
@@ -291,7 +310,15 @@ impl App {
         // Интерфейс с доступом к командам браузера — в своём профиле без расширений, но в
         // общем со вкладками окружении (см. `ui::PROFILE`).
         let ui = retry_busy(&paths.root, || {
-            build_ui(&window, &mut context, &events, ui_look, FIRST_WIN, false)
+            build_ui(
+                &window,
+                &mut context,
+                &events,
+                ui_look,
+                FIRST_WIN,
+                false,
+                false,
+            )
         })?;
         // Прежние версии держали интерфейс в отдельном окружении — его папка не нужна.
         #[cfg(windows)]
@@ -356,12 +383,14 @@ impl App {
             #[cfg(windows)]
             host_win: FIRST_WIN,
             context,
-            wins: vec![Win::new(FIRST_WIN, window, ui, false)],
+            wins: vec![Win::new(FIRST_WIN, window, ui, false, None)],
             cur: FIRST_WIN,
             last_win: FIRST_WIN,
             only: None,
             next_win: FIRST_WIN + 1,
             pending_windows: Vec::new(),
+            startup_app_only,
+            deferred_browser_session: false,
             events,
             paths,
             settings,
@@ -391,7 +420,7 @@ impl App {
         app.sync_tracking();
         app.sync_identity();
         app.tabs.set_spaces_enabled(app.spaces_setting());
-        app.restore_session(event_loop, session, open);
+        app.restore_session(event_loop, FIRST_WIN, session, open);
         Ok(app)
     }
 
@@ -465,7 +494,7 @@ impl App {
             UserEvent::MiniShown { id, serial, ready } => self.mini_shown(id, serial, ready),
             UserEvent::MiniFrame { id, run } => self.mini_frame(id, run),
             UserEvent::MiniEnded(id) => self.mini_ended(id),
-            UserEvent::SleepChecked(id, page) => self.finish_sleep(id, page),
+            UserEvent::SleepChecked(id, at, page) => self.finish_sleep(id, at, page),
             UserEvent::FindResult(found) => self.send(&ToUi::Find { found }),
             UserEvent::Fullscreen { owner, on } => self.on_page_fullscreen(owner, on),
             UserEvent::Download(event) => self.on_download(event),
@@ -473,8 +502,11 @@ impl App {
             UserEvent::DownloadsPoll => self.poll_downloads(),
             UserEvent::DownloadsTrashed(result) => self.on_downloads_trashed(result),
             UserEvent::External(urls) => {
-                // Ссылки из других программ — в обычное окно, а не в окно инкогнито.
-                if self.win().private {
+                // Ссылки из других программ — в обычное окно. Ярлык приложения
+                // не должен создавать ещё и окно браузера.
+                let app_only = !urls.is_empty()
+                    && urls.iter().all(|arg| arg.starts_with(apps::APP_ARG_PREFIX));
+                if !app_only && (self.win().private || self.win().is_app()) {
                     match self.normal_window() {
                         Some(win) => self.enter(win),
                         None => {
@@ -483,6 +515,7 @@ impl App {
                                 at: None,
                                 private: false,
                                 then: Some(windows::Then::External(urls)),
+                                app: None,
                             });
                             return Ok(Flow::Continue);
                         }
@@ -573,11 +606,6 @@ impl App {
                         items: &answer.items,
                     });
                 }
-            }
-            UserEvent::Agent(reply) => self.on_agent(reply),
-            UserEvent::AiAskNew(query) => {
-                self.ai_command(true, Some(&query))?;
-                self.push_state();
             }
             UserEvent::AiLookCheck => {
                 let events = self.events.clone();
@@ -697,11 +725,6 @@ impl App {
                 self.ai_command(open, query.as_deref())?;
                 self.push_state();
                 // Запрос панели ИИ виден, только пока она открыта.
-                self.show_permission_ask();
-            }
-            UiCmd::AiAsk { query } => {
-                self.ai_ask(query)?;
-                self.push_state();
                 self.show_permission_ask();
             }
             UiCmd::AiNew => {
@@ -871,7 +894,6 @@ impl App {
                 }
             }
             UiCmd::Suggest { q } => self.suggest(&q),
-            UiCmd::AgentAsk { id, body } => self.agent_ask(id, body),
             UiCmd::ToggleBookmark => self.toggle_bookmark(),
             UiCmd::BookmarkOpen { url, how } => self.bookmark_open(url, how)?,
             UiCmd::BookmarkRemove { url } => self.bookmark_remove(&url),
@@ -887,9 +909,11 @@ impl App {
                 at,
                 replace,
             } => self.pin_site(&url, &title, at, replace.as_deref()),
+            UiCmd::MovePin { url, target } => self.move_pin(&url, &target),
             UiCmd::UnpinSite { url } => self.unpin_site(&url),
             UiCmd::ReloadTab { id } => self.reload_tab(id),
             UiCmd::DuplicateTab { id } => self.duplicate_tab(id),
+            UiCmd::InstallApp { id } => self.install_app(id),
             UiCmd::PinTab { id, pinned } => self.pin_tab(id, pinned),
             UiCmd::GroupTab { id, group } => self.group_tab(id, group),
             UiCmd::UngroupTab { id } => self.ungroup_tab(id),
@@ -1111,6 +1135,25 @@ impl App {
         if self.win().fullscreen.leaves_on(hotkey) {
             self.leave_fullscreen();
         }
+        // В окне приложения нет вкладок и браузерной оболочки: не открываем их клавишами.
+        if self.win().is_app()
+            && matches!(
+                hotkey,
+                Hotkey::NewTab
+                    | Hotkey::NewIncognitoWindow
+                    | Hotkey::RestoreTab
+                    | Hotkey::NextTab
+                    | Hotkey::PrevTab
+                    | Hotkey::NextSpace
+                    | Hotkey::PrevSpace
+                    | Hotkey::SelectTab(_)
+                    | Hotkey::Bookmark
+                    | Hotkey::TaskManager
+                    | Hotkey::ViewSource
+            )
+        {
+            return Ok(());
+        }
         if hotkey.is_ui() {
             let _ = self.win().ui.focus();
             self.send(&ToUi::Hotkey {
@@ -1180,14 +1223,17 @@ impl App {
     fn restore_session(
         &mut self,
         target: &EventLoopWindowTarget<UserEvent>,
+        first: WinId,
         session: Option<Session>,
         open: &[String],
     ) {
+        self.enter(first);
         if let Some(session) = &session {
-            for (n, (saved, tabs)) in session.windows().enumerate() {
-                let win = match n {
-                    0 => FIRST_WIN,
-                    _ => self.restore_window(target, saved).unwrap_or(FIRST_WIN),
+            for (index, (saved, tabs)) in session.windows().enumerate() {
+                let win = if index == 0 {
+                    first
+                } else {
+                    self.restore_window(target, saved).unwrap_or(first)
                 };
                 self.enter(win);
                 // Пространства окна: номер в файле → пространство здесь, в том же порядке.
@@ -1284,7 +1330,12 @@ impl App {
         // остаётся спящей: незачем грузить страницу, которую сразу закроет другая.
         let restored = self.active();
         self.open_external(open);
-        let wins: Vec<WinId> = self.wins.iter().map(|w| w.id).collect();
+        let wins: Vec<WinId> = self
+            .wins
+            .iter()
+            .filter(|w| !w.private && !w.is_app())
+            .map(|w| w.id)
+            .collect();
         for win in wins {
             self.enter(win);
             if win == front && self.active() != restored {
@@ -1555,6 +1606,9 @@ impl App {
     }
 
     fn new_tab(&mut self, input: Option<&str>) {
+        if self.win().is_app() {
+            return;
+        }
         if input.is_some_and(omnibox::is_history_address) {
             self.open_history(false);
             return;
@@ -1721,13 +1775,8 @@ impl App {
         }
     }
 
-    fn on_settings(&self) -> bool {
-        self.active_tab().is_some_and(|t| t.is_settings())
-    }
-
-    /// Место панели ИИ. На вкладке настроек её нет: лист настроек занимает и её место.
     fn ai_bounds(&self) -> Option<Rect> {
-        self.win().ai_rect.filter(|_| !self.on_settings())
+        self.win().ai_rect
     }
 
     /// Настройки, история и диспетчер задач — по одной на все окна: открывают их
@@ -1833,6 +1882,10 @@ impl App {
             return;
         };
         tab.loading = started;
+        if started {
+            tab.sleep_requested = None;
+            tab.keep_alive = false;
+        }
         let prev = tab.url.clone();
         let blank = url == "about:blank";
         if (omnibox::is_navigable(&url) || crate::tabs::tools::is_source(&url)) && !blank {
@@ -1840,6 +1893,13 @@ impl App {
         }
         // Исходный код (Ctrl+U) — тоже адрес вкладки, но не страница: без истории и перевода.
         let source = crate::tabs::tools::is_source(&tab.url);
+        #[cfg(windows)]
+        if !started && !source
+            && let Some(enabled) = crate::tabs::page_menu::dark_override(id)
+            && let Some(webview) = &tab.webview
+        {
+            crate::tabs::dark::apply_override(webview, enabled);
+        }
         // Новая страница во вкладке начинает с полной громкости — даём ей громкость вкладки.
         Self::apply_volume(tab);
         if !started {
@@ -2176,12 +2236,36 @@ impl App {
         }
     }
 
-    /// Адреса из командной строки: ссылки из других программ, файлы .html.
+    /// Адреса из командной строки: ссылки из других программ, файлы .html,
+    /// а также токены ярлыков установленных приложений `astra://app/<id>`.
     fn open_external(&mut self, args: &[String]) {
+        let mut app_ids = Vec::new();
+        let mut urls = Vec::new();
+        for arg in args {
+            match arg.strip_prefix(apps::APP_ARG_PREFIX) {
+                Some(id) => app_ids.push(id.to_string()),
+                None => urls.push(arg.clone()),
+            }
+        }
+        let from = self.cur;
+        for id in &app_ids {
+            self.open_installed_app(id);
+        }
+        if urls.is_empty() {
+            return;
+        }
+        if self.cur != from {
+            self.enter(from);
+        }
+        // Окно приложения не становится обычным браузером: ссылка снаружи идёт в браузер.
+        if self.win().is_app() {
+            self.open_in_browser_window(urls);
+            return;
+        }
         // Ссылка может оказаться файлом: тогда её пустая вкладка закроется
         // и вернёт туда, где был пользователь (при запуске — на вкладку из сессии).
         let from = self.active();
-        for arg in args {
+        for arg in &urls {
             let path = std::path::Path::new(arg);
             let file = path.is_absolute() && path.exists();
             // `mailto:`, `tg:` и другие ссылки на приложения — как набранные в адресной
@@ -2318,16 +2402,6 @@ impl App {
         });
     }
 
-    /// Закрыть окно через полторы секунды и запустить Astra заново.
-    fn restart_soon(&mut self) {
-        self.restart = true;
-        let events = self.events.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(1500));
-            let _ = events.send_event(UserEvent::Quit);
-        });
-    }
-
     /// После выхода запустить Astra заново.
     pub fn wants_restart(&self) -> bool {
         self.restart
@@ -2432,7 +2506,6 @@ impl App {
                 self.ai.open
                     && self.ai.webview.is_some()
                     && self.ai_win == self.cur
-                    && !self.on_settings()
             }
             None => true,
         };
@@ -2720,7 +2793,7 @@ impl App {
             self.enter(win);
             self.sync_fullscreen();
         }
-        self.drop_unanswered();
+        self.expire_sleep_requests();
         let idle = self.idle_limit();
         self.sleep_idle_tabs(idle);
         self.limit_live_tabs();
@@ -2775,7 +2848,7 @@ impl App {
             .map(|(_, id)| id)
             .collect();
         for id in idle {
-            self.request_sleep(id);
+            self.request_sleep(id, false);
         }
     }
 
@@ -2786,7 +2859,6 @@ impl App {
         if keep == 0 {
             return;
         }
-        let candidates = self.sleep_candidates();
         // Вкладки, которые усыплять нельзя (черновик, звук, загрузка, «не усыплять»), всё
         // равно живые и занимают место в лимите: вместо них засыпают следующие по давности.
         // Активные вкладки окон — на экране, они не в счёт.
@@ -2797,9 +2869,13 @@ impl App {
                 !self.tabs.is_shown(t.id) && t.webview.is_some() && t.sleep_requested.is_none()
             })
             .count();
+        if live <= keep {
+            return;
+        }
+        let candidates = self.sleep_candidates();
         let keep = sleep::room(keep, live, candidates.len());
         for id in sleep::excess(candidates, keep) {
-            self.request_sleep(id);
+            self.request_sleep(id, false);
         }
     }
 
@@ -2826,7 +2902,7 @@ impl App {
     }
 
     /// Спрашивает страницу о прокрутке и недописанном тексте; ответ придёт в `finish_sleep`.
-    fn request_sleep(&mut self, id: TabId) {
+    fn request_sleep(&mut self, id: TabId, manual: bool) {
         let events = self.events.clone();
         let Some(tab) = self.tabs.get_mut(id) else {
             return;
@@ -2834,56 +2910,64 @@ impl App {
         let Some(webview) = &tab.webview else {
             return;
         };
+        let at = Instant::now();
         let asked = script::ask(webview, sleep::PROBE, move |raw| {
-            let _ = events.send_event(UserEvent::SleepChecked(id, PageState::parse(&raw)));
+            let _ = events.send_event(UserEvent::SleepChecked(id, at, PageState::parse(&raw)));
         });
         if asked {
-            tab.sleep_requested = Some(Instant::now());
-        } else {
-            tab.webview = None;
-            self.push_state();
+            tab.sleep_requested = Some((at, manual));
+        } else if manual {
+            self.sleep_probe_failed();
         }
     }
 
-    /// Страница не ответила за целый тик (зависла) — усыпляем без позиции прокрутки.
-    fn drop_unanswered(&mut self) {
-        let mut changed = false;
-        let downloads = &self.downloads;
-        let sites = &self.settings.no_sleep_sites;
+    fn sleep_probe_failed(&self) {
+        self.send(&ToUi::Toast {
+            text: "Не удалось проверить черновик — вкладка останется открытой",
+        });
+    }
+
+    /// Без ответа вкладка остаётся живой; поздний ответ уже не действует.
+    fn expire_sleep_requests(&mut self) {
+        let mut manual_failed = false;
         for tab in self.tabs.iter_mut() {
-            if !tab.sleep_requested.is_some_and(|at| at.elapsed() >= TICK) {
-                continue;
-            }
-            tab.sleep_requested = None;
-            // Пока ждали ответа, в странице началась загрузка или вкладка ушла на сайт
-            // из списка «не усыплять» — не усыпляем.
-            if !downloads.is_busy(tab.id) && !tab.kept_awake(sites) {
-                tab.webview = None;
-                changed = true;
+            if let Some((at, manual)) = tab.sleep_requested
+                && at.elapsed() >= TICK
+            {
+                tab.sleep_requested = None;
+                manual_failed |= manual;
             }
         }
-        if changed {
-            self.push_state();
+        if manual_failed {
+            self.sleep_probe_failed();
         }
     }
 
-    fn finish_sleep(&mut self, id: TabId, page: PageState) {
-        // Усыпил человек (диспетчер задач): «не усыплять» его не держит.
-        let manual = self.tasks.manual_sleep.remove(&id);
+    fn finish_sleep(&mut self, id: TabId, at: Instant, page: Option<PageState>) {
         let active = self.tabs.is_shown(id);
         let Some(tab) = self.tabs.get_mut(id) else {
             return;
         };
-        if active || tab.sleep_requested.is_none() {
+        let Some((requested, manual)) = tab.sleep_requested else {
+            return;
+        };
+        if requested != at {
             return;
         }
         tab.sleep_requested = None;
         // Пока страница отвечала, в ней началась загрузка или открылся сайт
         // из списка «не усыплять».
-        if self.downloads.is_busy(id) || (!manual && tab.kept_awake(&self.settings.no_sleep_sites))
+        if active || self.downloads.is_busy(id)
+            || (!manual && tab.kept_awake(&self.settings.no_sleep_sites))
         {
             return;
         }
+        let Some(page) = page else {
+            if manual {
+                self.sleep_probe_failed();
+            }
+            return;
+        };
         if page.keep {
             tab.keep_alive = true;
             if manual {
@@ -2978,9 +3062,13 @@ impl App {
     // ---------- сохранение ----------
 
     fn save_session(&mut self) {
-        // Открыты только окна инкогнито: в сессии остаётся последнее обычное окно, как
-        // в Chrome, — после выхода из инкогнито вернутся его вкладки.
-        if self.wins.iter().all(|w| w.private) {
+        // Открыты только окна инкогнито или приложений: обычную сессию не трогаем —
+        // иначе запуск ярлыка приложения затёр бы вкладки браузера.
+        if !self
+            .wins
+            .iter()
+            .any(|w| w.app.is_none() && !w.private)
+        {
             self.session_dirty = false;
             return;
         }
@@ -3041,6 +3129,7 @@ impl App {
                 place: win.place,
                 maximized: win.window.is_maximized(),
                 spaces: saved_spaces,
+                app: None,
             });
         }
         match session.save(&self.paths) {
@@ -3139,9 +3228,6 @@ impl App {
                     tabs,
                     active,
                     ai_open: self.ai.open && self.ai_win == win.id,
-                    ai_chat: self.ai.open
-                        && self.ai_win == win.id
-                        && self.ai.shown_query().is_some(),
                     can_restore: self.tabs.can_restore(win.private),
                     top_sites,
                     groups,
@@ -3152,6 +3238,7 @@ impl App {
                     }),
                     spaces,
                     space: self.tabs.current_space(win.id),
+                    app: win.app.as_ref(),
                 },
             );
         }
@@ -3235,12 +3322,13 @@ fn build_window(
     place: Option<Place>,
     maximized: bool,
     private: bool,
+    app: Option<&InstalledApp>,
 ) -> Result<Window> {
-    // Заголовок видят панель задач и Alt+Tab: окно инкогнито — и там.
+    // Заголовок видят панель задач и Alt+Tab: окно приложения — с его названием.
     let title = if private {
         "Astra — инкогнито"
     } else {
-        "Astra"
+        app.map_or("Astra", |a| a.name.as_str())
     };
     let builder = WindowBuilder::new()
         .with_title(title)
@@ -3287,6 +3375,7 @@ fn monitors(target: &EventLoopWindowTarget<UserEvent>) -> Vec<windows::Screen> {
         .collect()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_ui(
     window: &Window,
     context: &mut WebContext,
@@ -3294,6 +3383,7 @@ fn build_ui(
     look: Look,
     win: WinId,
     private: bool,
+    app: bool,
 ) -> Result<WebView> {
     let ipc_events = events.clone();
     // Linux: интерфейсы всех окон — в одном окружении WebKitGTK, а протокол
@@ -3306,7 +3396,7 @@ fn build_ui(
         builder.with_custom_protocol("axiom".into(), |_id, request| ui::serve(&request))
     };
     let builder = builder
-        .with_url(ui::url_for(private))
+        .with_url(ui::url_for(private, app))
         .with_bounds(full_bounds(window))
         .with_devtools(cfg!(debug_assertions))
         .with_hotkeys_zoom(false)

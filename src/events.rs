@@ -1,6 +1,9 @@
 //! События, которые приходят в главный цикл из колбэков webview и фоновых потоков.
 
-use std::{thread, time::Duration};
+use std::{
+    thread,
+    time::{Duration, Instant},
+};
 
 use tao::event_loop::EventLoopProxy;
 
@@ -105,7 +108,7 @@ pub enum UserEvent {
     /// Мышь ушла с чёлки и острова (или показ остановили).
     MiniEnded(TabId),
     /// Страница ответила перед усыплением: позиция прокрутки и нет ли недописанного текста.
-    SleepChecked(TabId, PageState),
+    SleepChecked(TabId, Instant, Option<PageState>),
     FindResult(bool),
     /// Страница развернула элемент на весь экран (видео) или свернула его.
     Fullscreen {
@@ -182,14 +185,10 @@ pub enum UserEvent {
     },
     /// Поисковая система ответила подсказками на набранный текст (`suggest`).
     Completions(crate::suggest::Answer),
-    /// Посредник ИИ ответил на вопрос помощника (`agent`).
-    Agent(crate::agent::Reply),
-    /// Вопрос из строки панели ИИ не вписался в разговор: поля Google на странице нет.
-    AiAskNew(String),
     /// Страница панели ИИ загрузилась или сменилась тема: снять её цвета.
     AiLookCheck,
-    /// Цвета страницы панели ИИ (`ai_panel::composer::LOOK`).
-    AiLook(crate::ai_panel::composer::Look),
+    /// Цвета страницы панели ИИ.
+    AiLook(crate::ai_panel::look::Look),
     /// Linux: процесс попросили завершиться (SIGTERM при выключении компьютера, Ctrl+C
     /// в терминале) — закрыться как по крестику, сохранив вкладки.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]

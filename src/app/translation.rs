@@ -37,6 +37,30 @@ impl App {
     pub(super) fn on_page_menu(&mut self, id: TabId, item: page_menu::Item) {
         let translating = self.translate.pages.get(&id).is_some_and(Page::translating);
         match item {
+            #[cfg(windows)]
+            page_menu::Item::Dark(enabled) => {
+                if let Some(webview) = self.tabs.get(id).and_then(|tab| tab.webview.as_ref())
+                    && webview.url().ok().and_then(|url| crate::tabs::permissions::origin_of(&url)).is_some()
+                    && crate::tabs::dark::apply_override(webview, enabled)
+                {
+                    page_menu::set_dark_override(id, enabled);
+                }
+            }
+            #[cfg(windows)]
+            page_menu::Item::Popups(origin, allow) => {
+                use crate::tabs::{permissions::origin_of, popups};
+                if self.tabs.get(id).is_some_and(|tab| !tab.private
+                    && tab.webview.as_ref().and_then(|view| view.url().ok()).and_then(|url| origin_of(&url)).as_ref() == Some(&origin))
+                {
+                    if allow {
+                        self.settings.popup_sites.insert(origin);
+                    } else {
+                        self.settings.popup_sites.remove(&origin);
+                    }
+                    popups::set_exceptions(self.settings.popup_sites.clone());
+                    self.persist_settings();
+                }
+            }
             page_menu::Item::Translate if !translating => self.start_translate(id),
             page_menu::Item::Original if translating => self.revert_page(id, Stage::Foreign),
             _ => {}

@@ -9,6 +9,8 @@
   // Окно инкогнито (Ctrl+Shift+N): Rust открывает его интерфейс с ?incognito. Вид у окна
   // свой (incognitoLook), значков сайтов, AI Mode и расширений в нём нет.
   const INCOGNITO = new URLSearchParams(location.search).has('incognito');
+  // Окно установленного приложения: адрес приходит с ?app; состояние с названием — позже.
+  const APP_BOOT = new URLSearchParams(location.search).has('app');
   root.toggleAttribute('data-incognito', INCOGNITO);
   const NEWTAB = 'axiom://newtab';
   // Вкладка настроек: своего webview нет, пока она активна, интерфейс показывает лист настроек.
@@ -80,10 +82,10 @@
   const FAV_COLORS = ['#7F77DD', '#1D9E75', '#D85A30', '#378ADD', '#D4537E', '#BA7517', '#639922', '#534AB7'];
 
   // ---------- состояние ----------
-  const S = { tabs: [], groups: [], spaces: [], space: null, active: null, aiOpen: false, aiChat: false, canRestore: false, topSites: null, maximized: false, split: null };
+  const S = { tabs: [], groups: [], spaces: [], space: null, active: null, aiOpen: false, canRestore: false, topSites: null, maximized: false, split: null, app: APP_BOOT ? { id: '', name: 'Astra', url: '' } : null };
   let A = { ...DEFAULTS };
   // no_sleep_sites: null — настройки ещё не пришли, Rust список не трогает.
-  let B = { double_search: true, ai_new_chat: true, ai_google_header: false, newtab_frequent: true, newtab_single: true, restore_tabs: true, start_maximized: false, download_dir: '', sleep_minutes: 5, live_tabs: 3, no_sleep_sites: null, onboarded: true, strip_tracking: true, adblock: true, adblock_updates: true, search_suggest: true, helper_ai: true, ai_api_base: '', ai_api_key: '', ai_model: '', search_engine: 'duckduckgo', search_custom: '', user_agent: 'default', user_agent_custom: '', referer: 'default', referer_custom: '' };
+  let B = { double_search: true, ai_new_chat: true, ai_google_header: false, newtab_frequent: true, newtab_single: true, restore_tabs: true, start_maximized: false, download_dir: '', sleep_minutes: 5, live_tabs: 3, no_sleep_sites: null, onboarded: true, strip_tracking: true, adblock: true, adblock_updates: true, search_suggest: true, search_engine: 'duckduckgo', search_custom: '', user_agent: 'default', user_agent_custom: '', referer: 'default', referer_custom: '' };
   let SYS = { installed: false, default_browser: false, chrome_found: false, can_install: false, version: '' };
   let aiReady = false;
   let prevActive = null;
@@ -318,8 +320,29 @@
   // Панель (вкладки и адресная строка) у нижнего края окна — для одной и двух строк.
   function barDown() { return A.layout !== 'side' && A.barPos === 'bottom'; }
   let placed = '';
+  function renderAppbar() {
+    const a = S.app;
+    const title = a ? String(a.name || a.url || 'Astra') : 'Astra';
+    if ($('#appbarTitle').textContent !== title) $('#appbarTitle').textContent = title;
+    if (document.title !== title) document.title = title;
+    if (!a) return;
+    const fav = $('#appbarFav');
+    if (fav.dataset.key !== a.url) { fav.dataset.key = a.url; fav.innerHTML = favHtml(a.url); }
+  }
   function place() {
     const l = A.layout;
+    const appMode = !!S.app;
+    app.classList.toggle('app-mode', appMode);
+    root.toggleAttribute('data-app-mode', appMode);
+    if (appMode) {
+      app.dataset.layout = 'one';
+      app.dataset.bar = 'top';
+      $('#appbarWc').append($('#wc'));
+      if (placed !== 'app') { placed = 'app'; renderAppbar(); }
+      queueLayout();
+      return;
+    }
+    if (placed === 'app') placed = '';
     app.dataset.layout = l;
     app.dataset.bar = A.barPos === 'bottom' ? 'bottom' : 'top';
     placeSide();
@@ -552,7 +575,7 @@
     const video = win || SYS.platform === 'linux';
     // Откреплённая боковая панель большую часть времени свёрнута: островок — над страницей.
     const side = freeSide() ? 'top' : A.islandSide;
-    isl.configure({ enabled: A.island !== false, video: video && A.islandVideo !== false, pip: win && A.islandPip !== false, collapsed: !!A.islandCollapsed, side, down: barDown(), overPage: SYS.platform !== 'linux' });
+    isl.configure({ enabled: !S.app && A.island !== false, video: video && A.islandVideo !== false, pip: win && A.islandPip !== false, collapsed: !!A.islandCollapsed, side, down: barDown(), overPage: SYS.platform !== 'linux' });
   }
   function applyAppearance() {
     const mode =A.mode === 'system' ? (darkScheme.matches ? 'dark' : 'light') : (A.mode === 'light' ? 'light' : 'dark');
@@ -693,10 +716,6 @@
         adblock: B.adblock !== false,
         adblock_updates: B.adblock_updates !== false,
         search_suggest: B.search_suggest !== false,
-        helper_ai: B.helper_ai !== false,
-        ai_api_base: String(B.ai_api_base || ''),
-        ai_api_key: String(B.ai_api_key || ''),
-        ai_model: String(B.ai_model || ''),
         gpu: String(B.gpu || 'auto'),
         ui_cpu: !!B.ui_cpu,
         user_agent: String(B.user_agent || 'default'),
@@ -1301,8 +1320,6 @@
     sug: { input: (el) => updateSug(el), key: (e) => onOmniKey(e), hide: () => hideSug() },
     openSettings(section) { dl.close(); panels.open(section); },
     openHistory: () => openHistory(),
-    // Кнопка «Помощник»: панель ИИ со строкой помощника.
-    toggleHelper() { dl.close(); if (panelOpen()) closeAi(); else openChat(); },
     // «Часто посещаемые сайты» (Настройки → Раскладка): плитки из истории после закреплённых.
     frequent: () => B.newtab_frequent !== false,
     setFrequent(on) { B.newtab_frequent = !!on; saveSettings(true); panels.sync(); },
@@ -1807,7 +1824,7 @@
     if (field === inp) dropDraft();
     hideSug();
     field?.blur();
-    askChat(q);
+    send({ cmd: 'ai', open: true, query: q });
   }
 
   function renderDs() {
@@ -1875,40 +1892,15 @@
     findTimer = setTimeout(() => send({ cmd: 'find', q, backwards: !!backwards }), 60);
   }
 
-  // ---------- панель ИИ ----------
-  // Одна панель на оба ИИ: сверху Google AI Mode — нативная панель Rust на месте #aiBody,
-  // под ним строка помощника (ui/helper.js). Просьбу к браузеру выполняет помощник, вопрос
-  // уходит в Google (agentRoute в ui/agent.js). Кнопка «Помощник» открывает панель
-  // без Google (chatOnly): он грузится, только когда ему есть вопрос. В окне инкогнито
-  // панели нет, как и раньше: Rust отвечает на `ai` сообщением.
+  // ---------- Google AI Mode ----------
   let aiTimer = 0;
   // Панель на экране: открыта или ещё уезжает после закрытия.
   let aiShown = false;
-  let chatOnly = false;
-  let chat = null;
-  const panelOpen = () => S.aiOpen || chatOnly;
-  // Вопрос Google AI Mode в этой же панели. Идёт разговор — вопрос дописывается в него
-  // (поле Google спрятано, в панели одна строка), нет — Google начинает новый.
-  const askGoogle = (q) => send(S.aiOpen && S.aiChat ? { cmd: 'ai_ask', query: q } : { cmd: 'ai', open: true, query: q });
-  // Google на экране: панель открыта, в ней разговор (стартовая страница AI Mode без
-  // своего поля пуста — вместо неё «Чем помочь?»), и это не Настройки.
-  const googleShown = () => S.aiOpen && S.aiChat && !isSettings(activeTab());
-  function chatView() {
-    if (!chat) chat = panels.helperPanel($('#aiChat'), { toGoogle: askGoogle });
-    return chat;
-  }
   function renderAi() {
-    if (S.aiOpen) chatOnly = false;
-    const open = panelOpen();
+    const open = S.aiOpen;
     $('#aiBtn').classList.toggle('on', open);
-    $('#aiBtn').title = open ? 'Закрыть панель ИИ (Ctrl+K)' : 'ИИ: спросить или попросить сделать (Ctrl+K)';
-    const help = $('#ntHelp');
-    if (help) {
-      help.classList.toggle('on', open);
-      help.title = open ? 'Закрыть панель ИИ' : 'Помощник: скажите своими словами, что сделать';
-    }
-    // В Настройках Google спрятан (его прячет и Rust): вся панель — помощнику.
-    $('#ai').classList.toggle('g', googleShown());
+    $('#aiBtn').setAttribute('aria-expanded', String(open));
+    $('#aiBtn').title = open ? 'Закрыть Google AI Mode (Ctrl+K)' : 'Открыть Google AI Mode (Ctrl+K)';
     if (open === aiShown) { googleReady(); return; }
     aiShown = open;
     clearTimeout(aiTimer);
@@ -1925,7 +1917,6 @@
       return;
     }
     app.classList.toggle('ai-open', open);
-    if (open) chatView();
     queueLayout();
     // Нативная панель появляется, когда закончится анимация выезда.
     if (open) aiTimer = setTimeout(() => { aiTimer = 0; googleReady(); }, ms(420));
@@ -1933,31 +1924,17 @@
   // Google встаёт на место #aiBody, когда панель выехала и ему есть что показать.
   // Скелетон под готовой панелью не виден: прячем, чтобы его анимация не перерисовывала окно каждый кадр.
   function googleReady() {
-    const want = googleShown() && aiShown && !aiTimer;
+    const want = S.aiOpen && aiShown && !aiTimer;
     if (want === aiReady) return;
     aiReady = want;
     $('#aiBody').classList.toggle('ready', want);
     queueLayout();
   }
   function closeAi() {
-    chatOnly = false;
-    if (S.aiOpen) send({ cmd: 'ai', open: false });
-    else renderAi();
-  }
-  // Панель со строкой помощника; Google в ней — как было.
-  function openChat() {
-    if (!panelOpen()) { chatOnly = true; renderAi(); }
-    chatView().opened();
-  }
-  // Просьба или вопрос из адресной строки, поиска новой вкладки или Ctrl+K.
-  function askChat(q) {
-    if (INCOGNITO) { askGoogle(q); return; }
-    const c = chatView();
-    if (!panelOpen()) { chatOnly = true; renderAi(); }
-    c.ask(q);
+    send({ cmd: 'ai', open: false });
   }
   function toggleAi() {
-    if (panelOpen()) { closeAi(); return; }
+    if (S.aiOpen) { closeAi(); return; }
     const field = document.activeElement;
     const typed = (field === inp && mode === 'url') || field === newtab.input ? field.value.trim() : '';
     if (typed) { askAi(typed, field); return; }
@@ -1966,14 +1943,10 @@
     const q = isDdg(u) ? searchQ(u) || '' : '';
     send({ cmd: 'ai', open: true, query: q || null });
   }
-  $('#aiBtn').addEventListener('click', toggleAi);
+  $('#aiBtn').addEventListener('click', () => send({ cmd: 'ai', open: !S.aiOpen }));
   $('#aiClose').addEventListener('click', closeAi);
   $('#aiPop').addEventListener('click', () => send({ cmd: 'ai_pop_out' }));
-  // Новый разговор: Google забывает переписку, панель — снова «Чем помочь?».
-  $('#aiNew').addEventListener('click', () => {
-    chatView().reset();
-    send({ cmd: 'ai_new' });
-  });
+  $('#aiNew').addEventListener('click', () => send({ cmd: 'ai_new' }));
 
   $('#aiResizer').addEventListener('pointerdown', (e) => {
     const bar = e.currentTarget;
@@ -2091,11 +2064,11 @@
       return;
     }
     if (e.key === 'Escape' && dl.isOpen()) { e.preventDefault(); dl.close(); return; }
-    // Esc в строке помощника закрывает панель ИИ, а не открытые рядом Настройки.
-    if (e.key === 'Escape' && panelOpen() && $('#aiChat').contains(document.activeElement)) { e.preventDefault(); closeAi(); return; }
     if (e.key === 'Escape' && panels.isOpen() && document.activeElement !== inp) { e.preventDefault(); panels.close(); }
   }, true);
   function hotkey(a) {
+    // В окне приложения нет вкладок, адресной строки, настроек и панели ИИ.
+    if (S.app && !['reload', 'hard_reload', 'close_tab', 'new_window', 'zoom_in', 'zoom_out', 'zoom_reset', 'devtools', 'print', 'mute', 'fullscreen', 'back', 'forward'].includes(a)) return;
     tm.close();
     bm.close();
     if (a !== 'downloads' && dl.isOpen()) dl.close();
@@ -2126,13 +2099,6 @@
     // Цвет из CSS (переменная темы) — в #rrggbb для палитры.
     cssHex(css) { probe.style.color = css; return toHex(getComputedStyle(probe).color); },
     esc, send, toast, swap, ms, speed, setOverlay, copyText, setA, mergeAppearance,
-    // Для ИИ-помощника (ui/agent.js): вкладки этого окна и поиск на странице.
-    incognito: INCOGNITO,
-    // Вопрос ИИ помощника, который не про браузер, — в Google, в ту же панель.
-    askGoogle: (q) => askGoogle(q),
-    tabs: () => S.tabs,
-    activeId: () => S.active,
-    findOnPage(q) { startFind(); inp.value = q; find(false); },
     openExtension: (id) => openExtensionFrom(id, $('#extensionsBtn')),
     cssLoads, cssCut: () => cssCut,
     system: () => SYS,
@@ -2303,6 +2269,7 @@
 
   // ---------- приём сообщений из Rust ----------
   function render() {
+    renderAppbar();
     renderSpaces();
     renderTabs();
     renderContent();
@@ -2326,7 +2293,7 @@
     settings(m) {
       const s = m.settings || {};
       A = { ...DEFAULTS, ...(isObj(s.appearance) ? s.appearance : {}) };
-      B = { double_search: s.double_search !== false, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, no_sleep_sites: sitesIn(s.no_sleep_sites), onboarded: !!s.onboarded, force_dark: !!s.force_dark, strip_tracking: s.strip_tracking !== false, adblock: s.adblock !== false, adblock_updates: s.adblock_updates !== false, search_suggest: s.search_suggest !== false, helper_ai: s.helper_ai !== false, ai_api_base: s.ai_api_base || '', ai_api_key: s.ai_api_key || '', ai_model: s.ai_model || '', gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
+      B = { double_search: s.double_search !== false, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, no_sleep_sites: sitesIn(s.no_sleep_sites), onboarded: !!s.onboarded, force_dark: !!s.force_dark, strip_tracking: s.strip_tracking !== false, adblock: s.adblock !== false, adblock_updates: s.adblock_updates !== false, search_suggest: s.search_suggest !== false, gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
       tr.onSettings(s.translate);
       applyAppearance();
       if (firstSettings) {
@@ -2340,7 +2307,7 @@
         else if (screen === 'translate') tr.debug(arg);
         else if (screen === 'history') openHistory(arg);
         else if (screen === 'tasks') send({ cmd: 'open_tasks' });
-        else if (!B.onboarded && !INCOGNITO) panels.openOnboarding();
+        else if (!B.onboarded && !INCOGNITO && !APP_BOOT) panels.openOnboarding();
       }
       firstSettings = false;
     },
@@ -2350,6 +2317,8 @@
       panels.sync();
     },
     state(m) {
+      const appNext = m.app && typeof m.app === 'object' ? m.app : null;
+      const appChanged = JSON.stringify(S.app) !== JSON.stringify(appNext);
       Object.assign(S, {
         tabs: Array.isArray(m.tabs) ? m.tabs : [],
         groups: Array.isArray(m.groups) ? m.groups : [],
@@ -2357,12 +2326,13 @@
         space: m.space ?? null,
         active: m.active,
         aiOpen: !!m.ai_open,
-        aiChat: !!m.ai_chat,
         canRestore: !!m.can_restore,
         // Плитки приходят только для новой вкладки (null — открыта страница).
         topSites: Array.isArray(m.top_sites) ? m.top_sites : S.topSites,
         split: m.split && typeof m.split === 'object' ? m.split : null,
+        app: appNext,
       });
+      if (appChanged) { place(); configureIsland(); }
       render();
     },
     suggestions(m) {
@@ -2371,16 +2341,13 @@
       sugPast = m.searches || [];
       if (!sugNav) renderSug();
     },
-    agent_reply(m) { panels.agentReply(m); },
     // Цвета страницы Google: панель красится в них и выглядит с ответом одним целым.
     ai_look(m) {
       const rgb = (c) => (typeof c === 'string' && /^rgb\(\d{1,3}, \d{1,3}, \d{1,3}\)$/.test(c) ? c : '');
       const ai = $('#ai');
       if (!rgb(m.bg) || !rgb(m.text)) return;
-      for (const [name, value] of [['--ai-bg', m.bg], ['--ai-text', m.text], ['--ai-field', m.field], ['--ai-edge', m.edge]]) {
-        if (rgb(value)) ai.style.setProperty(name, value);
-        else ai.style.removeProperty(name);
-      }
+      ai.style.setProperty('--ai-bg', m.bg);
+      ai.style.setProperty('--ai-text', m.text);
       ai.classList.add('tint');
     },
     completions(m) {

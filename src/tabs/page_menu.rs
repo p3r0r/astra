@@ -15,20 +15,32 @@ use super::TabId;
 use crate::events::UserEvent;
 
 /// Пункт меню страницы.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Item {
     /// Перевести страницу на язык из настроек перевода.
     Translate,
     /// Вернуть переведённой странице оригинал.
     Original,
+    #[cfg(windows)]
+    Dark(bool),
+    #[cfg(windows)]
+    Popups(String, bool),
 }
 
 impl Item {
     #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
-    fn label(self) -> &'static str {
+    fn label(&self) -> &'static str {
         match self {
             Item::Translate => "Перевести страницу",
             Item::Original => "Показать оригинал",
+            #[cfg(windows)]
+            Item::Dark(true) => "Включить тёмную тему страницы",
+            #[cfg(windows)]
+            Item::Dark(false) => "Выключить тёмную тему страницы",
+            #[cfg(windows)]
+            Item::Popups(_, true) => "Разрешить всплывающие окна на сайте",
+            #[cfg(windows)]
+            Item::Popups(_, false) => "Блокировать всплывающие окна на сайте",
         }
     }
 }
@@ -37,6 +49,18 @@ thread_local! {
     /// Пункт перевода по вкладкам. Нет записи — пункта нет. Меню движка и главный
     /// цикл живут в одном потоке.
     static ITEMS: RefCell<HashMap<TabId, Item>> = RefCell::new(HashMap::new());
+    #[cfg(windows)]
+    static DARK: RefCell<HashMap<TabId, bool>> = RefCell::new(HashMap::new());
+}
+
+#[cfg(windows)]
+pub fn dark_override(tab: TabId) -> Option<bool> {
+    DARK.with(|dark| dark.borrow().get(&tab).copied())
+}
+
+#[cfg(windows)]
+pub fn set_dark_override(tab: TabId, enabled: bool) {
+    DARK.with(|dark| dark.borrow_mut().insert(tab, enabled));
 }
 
 /// Какой пункт показать во вкладке; `None` — никакого (страница не переводится
@@ -54,11 +78,13 @@ pub fn set(tab: TabId, item: Option<Item>) {
 /// Забыть закрытые вкладки.
 pub fn retain(mut keep: impl FnMut(TabId) -> bool) {
     ITEMS.with(|items| items.borrow_mut().retain(|tab, _| keep(*tab)));
+    #[cfg(windows)]
+    DARK.with(|dark| dark.borrow_mut().retain(|tab, _| keep(*tab)));
 }
 
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 fn item(tab: TabId) -> Option<Item> {
-    ITEMS.with(|items| items.borrow().get(&tab).copied())
+    ITEMS.with(|items| items.borrow().get(&tab).cloned())
 }
 
 /// Что стоит в меню движка — для выбора места своему пункту.
@@ -100,7 +126,7 @@ fn place(slots: &[Slot]) -> Vec<(usize, Insert)> {
 /// WebView2: пункт — только в меню самой страницы, как у Chrome: не на ссылке,
 /// картинке, видео, поле ввода и не на выделенном тексте.
 #[cfg(windows)]
-pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>) {
+pub fn install(webview: &WebView, tab: TabId, private: bool, force_dark: bool, events: EventLoopProxy<UserEvent>) {
     use webview2_com::{
         ContextMenuRequestedEventHandler, CustomItemSelectedEventHandler,
         Microsoft::Web::WebView2::Win32::*, take_pwstr,
@@ -115,11 +141,8 @@ pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>)
     ) else {
         return;
     };
-    let handler = ContextMenuRequestedEventHandler::create(Box::new(move |_, args| {
+    let handler = ContextMenuRequestedEventHandler::create(Box::new(move |sender, args| {
         let Some(args) = args else { return Ok(()) };
-        let Some(item) = item(tab) else {
-            return Ok(());
-        };
         let mut kind = COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND::default();
         let (mut editable, mut link, mut selection) = (BOOL(0), BOOL(0), BOOL(0));
         // SAFETY: args — живой COM-объект события, указатели на локальные переменные.
@@ -130,11 +153,25 @@ pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>)
             target.HasLinkUri(&mut link)?;
             target.HasSelection(&mut selection)?;
         }
-        if kind != COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_PAGE
-            || editable.as_bool()
-            || link.as_bool()
-            || selection.as_bool()
-        {
+        let is_page = kind == COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_PAGE
+            && !editable.as_bool() && !link.as_bool() && !selection.as_bool();
+        let mut items = Vec::new();
+        if is_page {
+            items.extend(item(tab));
+            let mut source = PWSTR::null();
+            if let Some(sender) = sender {
+                // SAFETY: источник читается из живого объекта WebView2.
+                unsafe { sender.Source(&mut source)? };
+            }
+            if let Some(origin) = super::permissions::origin_of(&take_pwstr(source)) {
+                items.push(Item::Dark(!dark_override(tab).unwrap_or(force_dark)));
+                if !private {
+                    let allow = !super::popups::exception(&origin);
+                    items.push(Item::Popups(origin, allow));
+                }
+            }
+        }
+        if items.is_empty() {
             return Ok(());
         }
         // SAFETY: то же; меню движка живо, пока идёт событие.
@@ -158,31 +195,36 @@ pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>)
                     Slot::Other
                 });
             }
+            let mut added = 0;
             for (at, insert) in place(&slots) {
-                let entry = match insert {
-                    Insert::Separator => env.CreateContextMenuItem(
+                match insert {
+                    Insert::Separator => {
+                        let entry = env.CreateContextMenuItem(
                         &HSTRING::new(),
                         None::<&IStream>,
                         COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR,
-                    )?,
-                    Insert::Item => {
-                        let entry = env.CreateContextMenuItem(
-                            &HSTRING::from(item.label()),
-                            None::<&IStream>,
-                            COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND,
                         )?;
-                        let events = events.clone();
-                        let chosen =
-                            CustomItemSelectedEventHandler::create(Box::new(move |_, _| {
-                                let _ = events.send_event(UserEvent::PageMenu(tab, item));
+                        menu.InsertValueAtIndex((at + added) as u32, &entry)?;
+                    }
+                    Insert::Item => {
+                        for (offset, item) in items.iter().cloned().enumerate() {
+                            let entry = env.CreateContextMenuItem(
+                                &HSTRING::from(item.label()),
+                                None::<&IStream>,
+                                COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND,
+                            )?;
+                            let events = events.clone();
+                            let chosen = CustomItemSelectedEventHandler::create(Box::new(move |_, _| {
+                                let _ = events.send_event(UserEvent::PageMenu(tab, item.clone()));
                                 Ok(())
                             }));
-                        let mut token = 0i64;
-                        entry.add_CustomItemSelected(&chosen, &mut token)?;
-                        entry
+                            let mut token = 0i64;
+                            entry.add_CustomItemSelected(&chosen, &mut token)?;
+                            menu.InsertValueAtIndex((at + offset) as u32, &entry)?;
+                        }
+                        added = items.len() - 1;
                     }
-                };
-                menu.InsertValueAtIndex(at as u32, &entry)?;
+                }
             }
         }
         Ok(())
@@ -197,7 +239,7 @@ pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>)
 /// WebKitGTK: то же — только меню самой страницы, без ссылок, картинок, видео,
 /// полей ввода и выделения.
 #[cfg(target_os = "linux")]
-pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>) {
+pub fn install(webview: &WebView, tab: TabId, _private: bool, _force_dark: bool, events: EventLoopProxy<UserEvent>) {
     use gtk::gio;
     use webkit2gtk::{
         ContextMenuAction, ContextMenuExt, ContextMenuItem, ContextMenuItemExt, HitTestResultExt,
@@ -240,7 +282,7 @@ pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>)
                         let action = gio::SimpleAction::new("axiom-page-menu", None);
                         let events = events.clone();
                         action.connect_activate(move |_, _| {
-                            let _ = events.send_event(UserEvent::PageMenu(tab, item));
+                            let _ = events.send_event(UserEvent::PageMenu(tab, item.clone()));
                         });
                         ContextMenuItem::from_gaction(&action, item.label(), None)
                     }
@@ -252,7 +294,7 @@ pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>)
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
-pub fn install(_webview: &WebView, _tab: TabId, _events: EventLoopProxy<UserEvent>) {}
+pub fn install(_webview: &WebView, _tab: TabId, _private: bool, _force_dark: bool, _events: EventLoopProxy<UserEvent>) {}
 
 #[cfg(test)]
 mod tests {

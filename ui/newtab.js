@@ -14,7 +14,7 @@ function createNewtab(ax) {
   const tilesEl = $('#tiles');
   const emptyEl = $('#ntEmpty');
   const undoEl = $('#ntUndo');
-  const MAX_TILES = 8;
+  const MAX_TILES = 24;
   let shown = false;
   // Плитки, как их прислал Rust: url, title, pinned.
   let sites = [];
@@ -102,7 +102,11 @@ function createNewtab(ax) {
     const host = site.title || site.url;
     el.classList.toggle('pinned', !!site.pinned);
     el.querySelector('.tl').textContent = host;
-    el.querySelector('.tile-go').title = site.pinned ? `${site.url}\nЗакреплён` : site.url;
+    const go = el.querySelector('.tile-go');
+    go.draggable = !!site.pinned;
+    go.title = site.pinned ? `${site.url}\nПеретащите для перемещения или нажмите Alt+Shift+←/→` : site.url;
+    if (site.pinned) go.setAttribute('aria-keyshortcuts', 'Alt+Shift+ArrowLeft Alt+Shift+ArrowRight');
+    else go.removeAttribute('aria-keyshortcuts');
     const x = el.querySelector('.tile-x');
     // У закреплённой плитки крестик только открепляет: частый сайт останется среди частых.
     x.title = site.pinned ? 'Открепить' : 'Убрать с новой вкладки';
@@ -127,9 +131,11 @@ function createNewtab(ax) {
   function renderTiles(all, animate) {
     const list = all.filter((s) => s && /^https?:\/\//.test(s.url)).slice(0, MAX_TILES);
     sites = list;
+    tilesEl.classList.toggle('many-pins', pinnedCount() > 8);
     const canAdd = pinnedCount() < MAX_TILES;
     const key = list.map((s) => `${s.url} ${s.title} ${s.pinned ? 1 : 0}`).join('\n') + (canAdd ? '\n+' : '');
     if (key === tilesKey) return;
+    const focused = tilesEl.contains(document.activeElement) ? document.activeElement : null;
     const live = animate && tilesKey !== null && ax.speed() > 0;
     tilesKey = key;
     const els = addEl.isConnected ? [...tileEls.values(), addEl] : [...tileEls.values()];
@@ -162,6 +168,7 @@ function createNewtab(ax) {
     }
     // Плитку, чьё меню открыто, убрали.
     if (menuOpen() && !menuTile?.isConnected) closeMenu();
+    if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
     // Соседи убранной плитки плавно занимают её место.
     if (before) {
       for (const [el, a] of before) {
@@ -173,6 +180,57 @@ function createNewtab(ax) {
       }
     }
   }
+
+  let draggedPin = null;
+  let dropTile = null;
+  function markDrop(tile) {
+    dropTile?.classList.remove('pin-drop');
+    dropTile = tile;
+    dropTile?.classList.add('pin-drop');
+  }
+  function movePin(source, target) {
+    if (source && target && source !== target) {
+      ax.send({ cmd: 'move_pin', url: source.dataset.url, target: target.dataset.url });
+    }
+  }
+  tilesEl.addEventListener('dragstart', (e) => {
+    draggedPin = e.target.closest('.tile.pinned');
+    if (!draggedPin || !e.target.closest('.tile-go')) return;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('application/x-astra-pin', 'pin');
+    draggedPin.classList.add('pin-drag');
+  });
+  tilesEl.addEventListener('dragover', (e) => {
+    if (!draggedPin) return;
+    const tile = e.target.closest('.tile.pinned');
+    markDrop(tile !== draggedPin ? tile : null);
+    if (!dropTile) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+  });
+  tilesEl.addEventListener('dragleave', (e) => {
+    if (!tilesEl.contains(e.relatedTarget)) markDrop(null);
+  });
+  tilesEl.addEventListener('drop', (e) => {
+    if (!draggedPin) return;
+    e.preventDefault();
+    movePin(draggedPin, e.target.closest('.tile.pinned'));
+    markDrop(null);
+  });
+  tilesEl.addEventListener('dragend', () => {
+    draggedPin?.classList.remove('pin-drag');
+    draggedPin = null;
+    markDrop(null);
+  });
+  tilesEl.addEventListener('keydown', (e) => {
+    if (!e.altKey || !e.shiftKey || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    const tile = e.target.closest('.tile-go')?.closest('.tile.pinned');
+    if (!tile) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const neighbor = e.key === 'ArrowLeft' ? tile.previousElementSibling : tile.nextElementSibling;
+    if (neighbor?.classList.contains('pinned')) movePin(tile, neighbor);
+  });
 
   tilesEl.addEventListener('click', (e) => {
     const tile = e.target.closest('.tile');
@@ -505,17 +563,6 @@ function createNewtab(ax) {
   histBtn.innerHTML = `${icon('clock')}<span>История</span>`;
   histBtn.addEventListener('click', () => ax.openHistory());
   $('#newtab').append(histBtn);
-
-  // ---------- помощник по настройкам ----------
-  // В левом углу, напротив «Истории». Открывает панель ИИ со строкой помощника (её же
-  // открывают ✨ и Ctrl+K — уже вместе с Google AI Mode).
-  const helpBtn = document.createElement('button');
-  helpBtn.className = 'nt-help';
-  helpBtn.id = 'ntHelp';
-  helpBtn.title = 'Помощник: скажите своими словами, что сделать';
-  helpBtn.innerHTML = `${icon('chat')}<span>Помощник</span>`;
-  helpBtn.addEventListener('click', () => ax.toggleHelper());
-  $('#newtab').append(helpBtn);
 
   // ---------- инкогнито ----------
   // Плиток в окне инкогнито нет (Rust их не присылает): вместо них — что здесь

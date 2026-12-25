@@ -49,12 +49,10 @@ pub const DRAFT_TRACKER: &str = r"(() => {
 })();";
 
 /// Вопрос странице перед усыплением: место прокрутки и остался ли недописанный текст.
-pub const PROBE: &str = "(() => ({ y: window.scrollY, \
-    keep: typeof window.__axiomDraft === 'function' && window.__axiomDraft() }))()";
+pub const PROBE: &str = "(() => ({ y: window.scrollY, keep: window.__axiomDraft() }))()";
 
 /// Ответ страницы на [`PROBE`].
-#[derive(Debug, Default, Clone, Copy, PartialEq, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct PageState {
     pub y: f64,
     /// В поле остался текст, который человек начал печатать.
@@ -62,9 +60,13 @@ pub struct PageState {
 }
 
 impl PageState {
-    /// Ответ скрипта приходит в JSON. Невнятный ответ — усыпляем как обычно.
-    pub fn parse(raw: &str) -> Self {
-        serde_json::from_str(raw.trim()).unwrap_or_default()
+    /// Без подтверждения страницы нельзя выгружать её: там может быть черновик.
+    pub fn parse(raw: &str) -> Option<Self> {
+        let raw = raw.trim();
+        if !raw.starts_with('{') {
+            return None;
+        }
+        serde_json::from_str(raw).ok()
     }
 }
 
@@ -303,7 +305,7 @@ mod tests {
     fn may_sleep_respects_every_flag() {
         let flags: [fn(&mut crate::tabs::Tab); 3] = [
             |t| t.keep_alive = true,
-            |t| t.sleep_requested = Some(Instant::now()),
+            |t| t.sleep_requested = Some((Instant::now(), false)),
             |t| t.no_sleep = true,
         ];
         assert!(live_tabs(1).iter().all(|t| t.may_sleep(&[])));
@@ -492,13 +494,17 @@ mod tests {
     fn page_state_parsing() {
         assert_eq!(
             PageState::parse(r#"{"y":120.5,"keep":true}"#),
-            PageState {
+            Some(PageState {
                 y: 120.5,
                 keep: true
-            }
+            })
         );
-        assert_eq!(PageState::parse(r#"{"y":0}"#), PageState::default());
-        assert_eq!(PageState::parse("null"), PageState::default());
-        assert_eq!(PageState::parse("oops"), PageState::default());
+        assert_eq!(
+            PageState::parse(r#"{"y":0,"keep":false}"#),
+            Some(PageState { y: 0.0, keep: false })
+        );
+        for raw in [r#"{"y":0}"#, "[0,false]", "null", "oops"] {
+            assert_eq!(PageState::parse(raw), None, "{raw}");
+        }
     }
 }

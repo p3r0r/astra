@@ -16,7 +16,6 @@ macro_rules! eprintln {
 }
 
 mod adblock;
-mod agent;
 mod ai_panel;
 mod app;
 mod downloads;
@@ -107,10 +106,10 @@ fn run() -> Result<()> {
     // Без WebView2 окна не будет: спросить, установить ли его, а не закрыться молча.
     #[cfg(windows)]
     system::webview2::ensure()?;
-    let updated_from = system::started(&paths);
+    system::started(&paths);
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
-    let mut app = App::new(&event_loop, paths, &urls, updated_from, relaunched)?;
+    let mut app = App::new(&event_loop, paths, &urls, relaunched)?;
     events::spawn_ticker(event_loop.create_proxy());
     #[cfg(target_os = "linux")]
     quit_on_signals(event_loop.create_proxy());

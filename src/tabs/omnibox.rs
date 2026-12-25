@@ -18,7 +18,7 @@ pub const NEWTAB: &str = "axiom://newtab";
 pub const MAX_TEMPLATE: usize = 1024;
 const AI_BASE: &str = "https://www.google.com/search";
 /// Стартовая страница AI Mode без запроса.
-pub const AI_HOME: &str = "https://www.google.com/search?udm=50";
+pub const AI_HOME: &str = "https://www.google.com/search?udm=50&aep=11";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {

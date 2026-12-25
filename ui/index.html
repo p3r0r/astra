@@ -16,6 +16,12 @@
 <body>
 <div class="wall" id="wall" aria-hidden="true"></div>
 <div id="app" class="app" data-layout="one">
+  <header class="appbar" id="appbar" data-drag>
+    <span class="appbar-fav" id="appbarFav" aria-hidden="true"></span>
+    <span class="appbar-title" id="appbarTitle"></span>
+    <span class="grow" data-drag></span>
+    <div class="appbar-wc" id="appbarWc" data-nodrag></div>
+  </header>
   <header class="bar" id="row1" data-drag></header>
   <div class="bar row2" id="row2" data-drag></div>
   <nav class="bmbar" id="bmbar" aria-label="Панель закладок" data-drag hidden>
@@ -58,20 +64,16 @@
     </section>
 
     <div class="resizer" id="aiResizer" title="Потяните, чтобы изменить ширину"></div>
-    <!-- Панель ИИ: сверху Google AI Mode — нативная панель Rust ложится ровно на #aiBody,
-         под ним разговор с помощником и строка (ui/helper.js), как поле в самом Google. -->
-    <aside class="ai" id="ai" aria-label="ИИ">
+    <aside class="ai" id="ai" aria-label="Google AI Mode">
       <div class="ai-head">
-        <span class="ai-title"><span data-i="sparkles"></span>ИИ</span>
+        <span class="ai-title"><span data-i="sparkles"></span>Google AI Mode</span>
         <span class="pdot" id="pdot"></span>
         <span class="grow"></span>
-        <span class="ai-src">Google AI Mode</span>
-        <button class="ib sm ai-g" id="aiNew" title="Новый разговор" data-i="compose"></button>
-        <button class="ib sm ai-g" id="aiPop" title="Открыть разговор с Google во вкладке" data-i="popout"></button>
+        <button class="ib sm" id="aiNew" title="Новый разговор" data-i="compose"></button>
+        <button class="ib sm" id="aiPop" title="Открыть Google AI Mode во вкладке" data-i="popout"></button>
         <button class="ib sm" id="aiClose" title="Закрыть (Ctrl+K)" data-i="x"></button>
       </div>
       <div class="ai-body" id="aiBody"><div class="ai-skel"><i></i><i></i><i></i><i></i></div></div>
-      <div class="ai-chat" id="aiChat"></div>
     </aside>
 
     <section class="sheet" id="sheet" aria-label="Настройки"></section>
@@ -163,7 +165,7 @@
     <button class="upd" id="chromeExtensionInstall" title="Установить расширение в Astra" hidden><span data-i="puzzle"></span><span id="chromeExtensionLabel">Установить в Astra</span></button>
     <button class="ib" id="extensionsBtn" title="Расширения" aria-label="Расширения" data-i="puzzle" hidden></button>
     <button class="ib net" id="netBtn" data-i="net" aria-pressed="false" hidden></button>
-    <button class="ib" id="aiBtn" title="AI Mode (Ctrl+K)" data-i="sparkles"></button>
+    <button class="ib" id="aiBtn" title="Открыть Google AI Mode (Ctrl+K)" aria-controls="ai" aria-expanded="false" data-i="sparkles"></button>
     <button class="ib" id="setBtn" title="Настройки (Ctrl+,)" data-i="sliders"></button>
     <button class="ib more" id="moreBtn" aria-label="Ещё кнопки панели" aria-haspopup="menu" aria-expanded="false" data-i="chevrons" hidden></button>
   </div>
@@ -194,8 +196,6 @@
 </dialog>
 <script src="icons.js"></script>
 <script src="motion.js"></script>
-<script src="agent.js"></script>
-<script src="helper.js"></script>
 <script src="settings.js"></script>
 <script src="downloads.js"></script>
 <script src="island.js"></script>

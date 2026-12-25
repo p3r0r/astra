@@ -31,6 +31,9 @@ impl App {
             });
             return Ok(());
         }
+        if self.win().is_app() {
+            return Ok(());
+        }
         let query = query.map(str::trim).filter(|q| !q.is_empty());
         let tab = self.active_tab().and_then(|t| t.ai_query.as_deref());
         let (mode, step) = follow::on_open(
@@ -42,25 +45,6 @@ impl App {
         );
         self.ai.mode = mode;
         self.ai_step(step)
-    }
-
-    /// Вопрос из строки панели ИИ. В панели этого окна идёт разговор — вопрос
-    /// дописывается в него (поле Google спрятано, см. `ai_panel::composer`), и Google
-    /// помнит, о чём говорили. Разговора нет или поля на странице нет — новый разговор.
-    pub(super) fn ai_ask(&mut self, query: String) -> Result<()> {
-        if self.ai.open && self.ai_win == self.cur {
-            let events = self.events.clone();
-            let q = query.clone();
-            let sent = self.ai.ask(&query, move |ok| {
-                if !ok {
-                    let _ = events.send_event(UserEvent::AiAskNew(q.clone()));
-                }
-            });
-            if sent {
-                return Ok(());
-            }
-        }
-        self.ai_command(true, Some(&query))
     }
 
     /// Панель не пустила к себе `url` — страницу не из AI Mode. Если человек сам
@@ -106,7 +90,14 @@ impl App {
     /// Двойной поиск: вкладка `id` перешла на выдачу с запросом `query`.
     pub(super) fn ai_search(&mut self, id: TabId, query: &str) {
         // Двойного поиска в окне инкогнито нет: запрос ушёл бы в обычный профиль.
-        if self.tabs.is_private(id) {
+        // В окне приложения нет и панели ИИ.
+        if self.tabs.is_private(id)
+            || self
+                .tabs
+                .win_of(id)
+                .and_then(|w| self.win_by(w))
+                .is_some_and(|w| w.is_app())
+        {
             return;
         }
         let active = self.tabs.is_active(id);

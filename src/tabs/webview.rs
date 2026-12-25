@@ -57,7 +57,7 @@ pub fn styled(builder: WebViewBuilder<'_>, look: Look) -> WebViewBuilder<'_> {
 /// процесс и его прямых потомков. Поэтому звук внука зрители не слышали. Звук внутри
 /// браузерного процесса — обычный режим Chromium на Android. Если упадёт звуковой
 /// драйвер, теперь упадёт весь браузерный процесс, а не только служебный, но после
-/// такого сбоя Astra сам открывается снова с вкладками (`reports::engine_lost`).
+/// такого сбоя Astra сам открывается снова с вкладками.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn browser_args(force_dark: bool) -> String {
     // Chromium берёт только последний `--enable-features` и `--disable-features`:
@@ -79,6 +79,8 @@ pub fn browser_args(force_dark: bool) -> String {
     // друга по-прежнему в разных процессах, а профили (вкладки, интерфейс, ИИ,
     // инкогнито) процессов не делят никогда.
     let args: Vec<String> = vec!["--process-per-site".to_owned()];
+    #[cfg(debug_assertions)]
+    let (mut disable, mut args) = (disable, args);
     // Отладка: тестовая копия стоит внизу стопки окон, под другими, и для Chromium она
     // «не видна» — страницы не рисуют кадров и не грузят видео. Пусть живёт как видимая
     // (только debug-сборка с DevTools-протоколом).
@@ -311,7 +313,8 @@ fn tab_builder<'a>(
         })
         .with_new_window_req_handler(move |url, features| {
             // Вместо всплывающего окна — новая вкладка рядом, если сайт просил по клику.
-            if super::popups::allowed(&url) {
+            let (allowed, gesture, frame) = super::popups::tab_allowed(&url, private);
+            if allowed {
                 // Вкладку под окно создаёт WebView2 и сам шлёт исходный запрос:
                 // форма уходит с телом, окошко входа — со связью с этой страницей.
                 #[cfg(windows)]
@@ -329,7 +332,6 @@ fn tab_builder<'a>(
                     from: Some(id),
                 });
             } else if !omnibox::is_page(&url) {
-                let (gesture, frame) = super::popups::request(&url);
                 super::external::on_new_window(id, url, gesture, frame, &open_tx);
             }
             NewWindowResponse::Deny
@@ -354,7 +356,7 @@ fn finish_tab(webview: &WebView, events: &EventLoopProxy<UserEvent>, spec: TabSp
     super::popups::install(webview);
     super::external::install(webview, id, events.clone());
     super::permissions::install(webview, id, events.clone());
-    super::page_menu::install(webview, id, events.clone());
+    super::page_menu::install(webview, id, spec.private, spec.look.force_dark, events.clone());
     super::passwords::install(webview, id, spec.private, events);
     super::tracking::install(webview, id, events.clone());
     super::fullscreen::install(webview, super::fullscreen::Owner::Tab(id), events.clone());

@@ -34,7 +34,7 @@ function createTabMenu(ax) {
   document.getElementById('app').append(menu);
 
   const COMMANDS = {
-    reload: 'reload_tab', duplicate: 'duplicate_tab', window: 'tab_to_window', mute: 'toggle_mute', nosleep: 'toggle_no_sleep', sitesleep: 'toggle_site_no_sleep',
+    reload: 'reload_tab', duplicate: 'duplicate_tab', installapp: 'install_app', window: 'tab_to_window', mute: 'toggle_mute', nosleep: 'toggle_no_sleep', sitesleep: 'toggle_site_no_sleep',
     close: 'close_tab', others: 'close_other_tabs', right: 'close_tabs_right', 'g-new': 'group_tab', 'g-out': 'ungroup_tab',
     split: 'split_tab', 'split-new': 'split_new', unsplit: 'unsplit', swap: 'split_swap',
   };
@@ -134,6 +134,8 @@ function createTabMenu(ax) {
       groups ? { a: 'g-pick', ic: 'grp', t: 'Добавить в группу', sub: true } : { a: 'g-new', ic: 'grp', t: 'Добавить в новую группу' },
       ...(t.group != null ? [{ a: 'g-out', ic: 'ungrp', t: 'Убрать из группы' }] : []),
       ...split,
+      // Веб-приложение: ярлык в «Пуск»/на рабочем столе и окно без адресной строки и вкладок.
+      { a: 'installapp', ic: 'popout', t: 'Установить как приложение…', off: !/^https?:\/\//i.test(t.url) },
       // Единственная вкладка и так одна в своём окне.
       { a: 'window', ic: 'popout', t: 'Переместить в новое окно', off: all.length < 2 },
       ...elsewhere,

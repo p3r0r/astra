@@ -14,9 +14,9 @@
 //! Общее со вкладками — только прокси (кнопка WARP на панели, см. `net`),
 //! запрет на локальную сеть и разрешения сайтов, которые спрашивает Astra.
 
-pub mod composer;
 pub mod follow;
 pub mod header;
+pub mod look;
 pub mod pages;
 
 use std::{
@@ -101,8 +101,6 @@ impl AiPanel {
         bounds: Option<Rect>,
         look: Look,
     ) -> Result<()> {
-        self.open = true;
-        self.hidden_since = None;
         let query = query.map(str::trim).filter(|q| !q.is_empty());
         match &self.webview {
             Some(webview) => {
@@ -126,15 +124,13 @@ impl AiPanel {
                     .with_visible(bounds.is_some())
                     // Когда был клик — для переходов, которые панель отдаёт во вкладки.
                     .with_initialization_script(crate::tabs::links::TRACKER)
-                    // Поле ввода Google спрятано: в панели одна строка — своя (см. `composer`).
-                    .with_initialization_script(composer::HIDE)
                     // В панели — только AI Mode, остальное во вкладках (см. `pages`).
                     .with_navigation_handler({
                         let events = events.clone();
                         move |url| pages::on_navigation(&url, &events)
                     })
                     // Ушла на другую страницу — её запросы разрешений больше не к месту.
-                    // Загрузилась — панель берёт её цвета (см. `composer::LOOK`).
+                    // Загрузилась — панель берёт её цвета.
                     .with_on_page_load_handler({
                         let events = events.clone();
                         move |event, _| {
@@ -198,30 +194,16 @@ impl AiPanel {
                 self.query = query.map(String::from);
             }
         }
+        self.open = true;
+        self.hidden_since = None;
         Ok(())
     }
 
-    /// Вопрос из строки панели — в идущий разговор: вписывается в спрятанное поле
-    /// Google и отправляется. `reply(true)` — вписан; `false` — поля на странице нет.
-    /// Вернула `false` — разговора в панели нет, ответа не будет.
-    pub fn ask(&self, text: &str, reply: impl Fn(bool) + Send + 'static) -> bool {
-        let Some(webview) = self
-            .webview
-            .as_ref()
-            .filter(|_| self.open && self.query.is_some())
-        else {
-            return false;
-        };
-        crate::tabs::script::ask(webview, &composer::ask_js(text), move |raw| {
-            reply(raw.trim() == composer::SENT)
-        })
-    }
-
-    /// Цвета страницы панели (`composer::LOOK`): `reply` получает их, если они есть.
-    pub fn read_look(&self, reply: impl Fn(composer::Look) + Send + 'static) {
+    /// `reply` получает цвета страницы панели, если они есть.
+    pub fn read_look(&self, reply: impl Fn(look::Look) + Send + 'static) {
         if let Some(webview) = &self.webview {
-            crate::tabs::script::ask(webview, composer::LOOK, move |raw| {
-                if let Some(look) = composer::look(&raw) {
+            crate::tabs::script::ask(webview, look::PROBE, move |raw| {
+                if let Some(look) = look::Look::parse(&raw) {
                     reply(look);
                 }
             });

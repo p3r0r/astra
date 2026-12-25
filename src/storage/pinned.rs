@@ -11,7 +11,8 @@ use crate::tabs::omnibox::{self, Target};
 
 const FILE: &str = "pinned_sites.json";
 /// Плиток на новой вкладке. Закрепить можно все.
-pub const TILES: usize = 8;
+pub const TILES: usize = 24;
+const HOME_SUGGESTIONS: usize = 7;
 /// Длиннее название под плиткой всё равно обрезается многоточием.
 const MAX_TITLE: usize = 80;
 const MAX_URL: usize = 2048;
@@ -101,6 +102,22 @@ impl Pinned {
         self.items != before
     }
 
+    /// Перемещает плитку на прежнее место другой, сдвигая остальные.
+    pub fn move_to(&mut self, url: &str, target: &str) -> bool {
+        let Some(from) = self.items.iter().position(|pin| pin.url == url) else {
+            return false;
+        };
+        let Some(to) = self.items.iter().position(|pin| pin.url == target) else {
+            return false;
+        };
+        if from == to {
+            return false;
+        }
+        let pin = self.items.remove(from);
+        self.items.insert(to, pin);
+        true
+    }
+
     /// «Открепить» и крестик на закреплённой плитке. `false` — такого и не было.
     pub fn unpin(&mut self, url: &str) -> bool {
         let before = self.items.len();
@@ -112,11 +129,7 @@ impl Pinned {
     /// (`frequent`, по убыванию) с других сайтов. Пока закреплены не все, одно место
     /// остаётся плитке «+».
     pub fn tiles(&self, frequent: Vec<Site>) -> Vec<Site> {
-        let room = if self.items.len() < TILES {
-            TILES - 1
-        } else {
-            TILES
-        };
+        let room = HOME_SUGGESTIONS;
         let hosts: Vec<String> = self
             .items
             .iter()
@@ -147,6 +160,21 @@ impl Pinned {
         }
         out
     }
+}
+
+#[cfg(test)]
+#[test]
+fn moving_pins_keeps_titles_and_ignores_missing_targets() {
+    let mut pins = Pinned::default();
+    for (url, title) in [("https://a.com", "First"), ("https://b.com", ""), ("https://c.com", "Last")] {
+        assert!(pins.pin(url.into(), title, None, None));
+    }
+    assert!(pins.move_to("https://a.com", "https://c.com"));
+    assert_eq!(pins.urls(), ["https://b.com", "https://c.com", "https://a.com"]);
+    assert_eq!(pins.items[2].title, "First");
+    assert!(pins.move_to("https://a.com", "https://b.com"));
+    assert!(!pins.move_to("https://a.com", "https://missing.com"));
+    assert_eq!(pins.urls(), ["https://a.com", "https://b.com", "https://c.com"]);
 }
 
 /// Адрес из окошка «Добавить сайт» или с плитки: `vk.com` → `https://vk.com`.
@@ -259,7 +287,7 @@ mod tests {
         let mut p = Pinned::default();
         // Без закреплённых — 7 частых и место под «+».
         let tiles = p.tiles(frequent(10));
-        assert_eq!(tiles.len(), TILES - 1);
+        assert_eq!(tiles.len(), HOME_SUGGESTIONS);
         assert!(tiles.iter().all(|t| !t.pinned));
 
         assert!(pin(&mut p, "site5.example"));
@@ -383,7 +411,7 @@ mod tests {
                 title: "повтор".into(),
             },
         ];
-        raw.extend((0..20).map(|i| Pin {
+        raw.extend((0..TILES).map(|i| Pin {
             url: format!("https://x{i}.example"),
             title: "x".repeat(500),
         }));

@@ -32,16 +32,19 @@ pub fn url() -> String {
     format!("{ORIGIN}index.html")
 }
 
-/// Интерфейс окна: у окна инкогнито — с пометкой, чтобы он с первого кадра выглядел
-/// как окно инкогнито (см. `ui/app.js`).
-pub fn url_for(private: bool) -> String {
+/// Интерфейс окна: пометки в адресе нужны уже к первому кадру — окно инкогнито
+/// и окно установленного приложения не должны мигнуть обычной оболочкой браузера.
+pub fn url_for(private: bool, app: bool) -> String {
     let url = url();
-    if !private {
-        return url;
-    }
+    let query = match (private, app) {
+        (false, false) => return url,
+        (true, false) => "incognito",
+        (false, true) => "app",
+        (true, true) => "incognito&app",
+    };
     match url.split_once('#') {
-        Some((page, hash)) => format!("{page}?incognito#{hash}"),
-        None => format!("{url}?incognito"),
+        Some((page, hash)) => format!("{page}?{query}#{hash}"),
+        None => format!("{url}?{query}"),
     }
 }
 
@@ -99,16 +102,6 @@ const ASSETS: &[Asset] = &[
         path: "/settings.js",
         mime: "text/javascript; charset=utf-8",
         bytes: include_bytes!("../../ui/settings.js"),
-    },
-    Asset {
-        path: "/agent.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/agent.js"),
-    },
-    Asset {
-        path: "/helper.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/helper.js"),
     },
     Asset {
         path: "/downloads.js",
@@ -272,9 +265,11 @@ mod tests {
     #[test]
     fn origin_check() {
         assert!(is_ui_origin(&url()));
-        assert!(is_ui_origin(&url_for(true)));
-        assert!(url_for(true).contains("index.html?incognito"));
-        assert!(!url_for(false).contains("incognito"));
+        assert!(is_ui_origin(&url_for(true, false)));
+        assert!(url_for(true, false).contains("index.html?incognito"));
+        assert!(!url_for(false, false).contains("incognito"));
+        assert!(url_for(false, true).contains("index.html?app"));
+        assert!(url_for(true, true).contains("index.html?incognito&app"));
         assert!(!is_ui_origin("https://evil.example/axiom.localhost/"));
         assert!(!is_ui_origin("https://axiom.localhost.evil.example/"));
     }

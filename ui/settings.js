@@ -39,13 +39,6 @@ function refererOk(v) {
   try { const u = new URL(v.includes('://') ? v : `https://${v}`); return /^https?:$/.test(u.protocol) && !!u.hostname; } catch { return false; }
 }
 
-// ---------- файлы к «Сообщить о проблеме» (как в src/reports/files.rs) ----------
-const BUG_MAX_FILES = 10;
-const BUG_MAX_MB = 50;
-const BUG_SLOTS = 64;
-const BUG_CHUNK = 176 * 1024;
-const BUG_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/avif,video/*,.mkv,.mov,.3gp,text/plain,.txt,.log,.json,.md,.csv';
-
 // ---------- сайты, которые не усыпляем (как в src/tabs/sleep.rs) ----------
 const MAX_SLEEP_SITES = 200;
 // Сайт для списка «не усыплять» (как sleep::site в Rust): https://www.YouTube.com/watch → youtube.com.
@@ -125,7 +118,6 @@ function createPanels(ax) {
   const { esc } = ax;
 
   const SECTIONS = [
-    { id: 'helper', icon: 'chat', title: 'Помощник', desc: 'Скажите своими словами — открою сайт, разберусь с вкладками, найду и поменяю настройку.' },
     { id: 'look', icon: 'palette', title: 'Внешний вид', desc: 'Тема, цвета и шрифт. Всё меняется сразу.' },
     { id: 'layout', icon: 'layout', title: 'Раскладка', desc: 'Где живут вкладки и сколько воздуха вокруг.' },
     { id: 'search', icon: 'sparkles', title: 'Поиск и ИИ', desc: 'Поисковая система и Google AI Mode.' },
@@ -157,14 +149,7 @@ function createPanels(ax) {
   const sheet = $('#sheet');
   const onb = $('#onb');
   let built = false;
-  let section = 'helper';
-  // Помощник: вопрос обычными словами — ответ с самой настройкой (ui/helper.js).
-  const helper = createHelper(ax, { sheet, sections: SECTIONS, show: (id) => show(id), open: (id) => ax.openSettings(id), sync: () => sync() });
-  // Строка помощника в панели ИИ: ответы — копии строк листа, поэтому лист строится сразу.
-  function helperPanel(box, opt) {
-    if (!built) build();
-    return helper.mount(box, opt);
-  }
+  let section = SECTIONS[0].id;
   // Перенос из браузеров: какой идёт сейчас и чем закончился каждый.
   let importState = { busy: '', res: {} };
   let onbPick = '';
@@ -337,13 +322,7 @@ function createPanels(ax) {
           ${row('Новый разговор при каждом открытии', 'Закрыли панель — в следующий раз AI Mode начнёт с чистого листа. Выключите, чтобы панель помнила прежний разговор', toggle('data-bkey', 'ai_new_chat'), 'data-kw="разговор чат контекст история очищать сбрасывать новый"')}
           ${row('Шапка Google', 'Значки Google над ответом — «Войти», история и новый разговор — и вкладки «Режим ИИ», «Все», «Картинки». Включите, чтобы войти в аккаунт Google в панели', toggle('data-bkey', 'ai_google_header'), 'data-kw="шапка google войти вход аккаунт значки вкладки картинки история верх"')}
         </div>
-        <div class="note">${icon('sparkles')}<span>В панели одна строка: просьбы к браузеру («открой…», «закрой вкладки…», «сделай тёмную тему») выполняет помощник, а вопросы уходят в AI Mode и продолжают начатый разговор — своё поле Google в панели спрятано. Ссылки из ответа, обычная выдача Google и другие сайты открываются в новой вкладке.</span></div>
-        <h4>Помощник</h4><div class="card">
-          ${row('ИИ в помощнике', 'Помощник понимает просьбы обычными словами и делает сам: открывает сайты, переключает и закрывает вкладки, меняет настройки. Для этого вопрос и несколько подходящих настроек — а когда нужно, названия и сайты вкладок этого окна — уходят на ваш OpenAI-совместимый API (адрес, ключ и модель ниже). Выключено — помощник отвечает сам, без сети, и только про настройки', toggle('data-bkey', 'helper_ai'), 'data-kw="ии помощник агент нейросеть api чат управлять браузером"')}
-          ${row('Адрес API', 'Базовый адрес OpenAI-совместимого сервера, например https://api.openai.com. Без /v1 в конце — Astra добавит его сам. Запросы уходят только на этот адрес', '<input type="text" data-bkey="ai_api_base" placeholder="https://api.openai.com" spellcheck="false" maxlength="512">', 'data-kw="ии api адрес openai совместимый нейросеть"')}
-          ${row('Ключ API', 'Хранится в настройках на этой машине и отправляется только на адрес выше', '<input type="password" data-bkey="ai_api_key" placeholder="sk-…" spellcheck="false" maxlength="512">', 'data-kw="ии api ключ токен openai нейросеть"')}
-          ${row('Модель', 'Имя модели на вашем API, например gpt-4o-mini', '<input type="text" data-bkey="ai_model" placeholder="gpt-4o-mini" spellcheck="false" maxlength="128">', 'data-kw="ии модель gpt openai нейросеть"')}
-        </div>`,
+        <div class="note">${icon('sparkles')}<span>Панель открывает Google AI Mode. Вопросы вводятся в поле Google, доступность режима определяет Google.</span></div>`,
       translate: ax.translate.sectionHtml(),
       passwords: ax.passwords.sectionHtml(),
       security: ax.adblock.sectionHtml() + ax.perms.sectionHtml(),
@@ -420,7 +399,6 @@ function createPanels(ax) {
         </div>
         <div class="note">${icon('monitor')}<span id="sysNote"></span></div>
         <div class="about" data-kw="версия о программе"><span class="about-logo">${logoSvg(44, 'about')}</span><span class="about-t"><b>Astra</b><small id="verNote"></small></span></div>`,
-      helper: helper.sectionHtml(),
       keys: `<div class="card keys">${KEYS.map(([k, v]) => `<div class="krow"><span>${v}</span><span>${kbd(k)}</span></div>`).join('')}</div>`,
     };
 
@@ -439,14 +417,11 @@ function createPanels(ax) {
       </div></div>`;
     built = true;
     bindSheet();
-    helper.bind();
     show(section);
     sync();
   }
 
   function show(id) {
-    // Прежний раздел «WARP» теперь часть «WARP и прокси»: старые ссылки ведут туда.
-    if (id === 'warp') id = 'proxy';
     section = id;
     const s = SECTIONS.find((x) => x.id === id) || SECTIONS[0];
     $$('.snav-b', sheet).forEach((b) => b.classList.toggle('on', b.dataset.sec === s.id));
@@ -457,8 +432,6 @@ function createPanels(ax) {
     $('#nothing').hidden = true;
     $('#sscroll').scrollTop = 0;
     if (s.id === 'extensions') syncExtensions(true);
-    if (s.id === 'proxy') syncProxy(sheet);
-    if (s.id === 'helper') helper.opened();
   }
 
   // Поиск по настройкам: показываем подходящие строки из всех разделов.
@@ -473,10 +446,9 @@ function createPanels(ax) {
     const text = (r) => `${r.textContent} ${r.dataset.kw || ''}`.toLowerCase();
     $$('.ssec', sheet).forEach((sec) => {
       // Ответы помощника — не настройки: при поиске их не видно.
-      if (sec.dataset.sec === 'helper') { sec.hidden = true; return; }
       let hit = false;
       // Кроме точного куска текста — по смыслу: «реклама», «тёмную тему», «вкладки сбоку».
-      $$('.srow,.krow,.about', sec).forEach((r) => { const m = text(r).includes(q) || helper.fits(r, q); r.classList.toggle('miss', !m); hit ||= m && !r.hidden; });
+      $$('.srow,.krow,.about', sec).forEach((r) => { const m = text(r).includes(q); r.classList.toggle('miss', !m); hit ||= m && !r.hidden; });
       $$('.card', sec).forEach((c) => c.classList.toggle('miss', !$$('.srow:not(.miss),.krow:not(.miss)', c).length && !c.textContent.toLowerCase().includes(q)));
       $$('h4,.lcards,.presets,.pvw,.note', sec).forEach((e) => e.classList.add('miss'));
       if (!hit && sec.querySelector('.hero-card')?.textContent.toLowerCase().includes(q)) { hit = true; sec.querySelector('.hero-card').classList.remove('miss'); }
@@ -533,41 +505,7 @@ function createPanels(ax) {
       ax.adblock.syncSheet();
       ax.perms.syncSheet();
       ax.passwords.syncSheet();
-      helper.mirror();
     }
-  }
-
-  function syncUpdate(sys) {
-    const u = ax.update();
-    const b = $('#updSet');
-    const checking = u?.phase === 'checking';
-    b.disabled = checking;
-    b.classList.toggle('primary', !!u?.latest);
-    // Бета-версии есть для Windows и Arch; на остальных системах переключатель не нужен.
-    // Бета — по заявке: переключатель только у одобренных, остальным — заявка.
-    const access = u?.beta_access || 'none';
-    $('#betaRow').hidden = !u?.beta_available || access !== 'approved';
-    $('#betaApplyRow').hidden = !u?.beta_available || access === 'approved';
-    $('#betaNote').textContent = {
-      none: 'Бета-версии — по заявке. Подайте её. После одобрения Astra предложит установить бету',
-      pending: 'Заявка отправлена и ждёт решения. После одобрения Astra предложит установить бету',
-      rejected: 'Заявку отклонили. Можно подать снова',
-      revoked: 'Доступ к бета-тесту отозван',
-    }[access] || '';
-    $('#betaOpen').hidden = access === 'pending' || access === 'revoked';
-    if ($('#betaOpen').hidden) $('#betaBox').hidden = true;
-    $('#updRow').classList.toggle('has', !!u?.latest);
-    if (u?.latest) {
-      b.textContent = 'Обновить';
-      $('#updNote').textContent = `Доступна версия ${u.latest}, у вас ${u.current}`;
-      return;
-    }
-    b.textContent = checking ? 'Проверяю…' : 'Проверить';
-    const current = u?.current || sys.version || '';
-    $('#updNote').textContent = checking ? 'Спрашиваю у GitHub…'
-      : u?.checked === 'ok' ? `У вас последняя версия — ${current}`
-      : u?.checked === 'failed' ? `Не удалось проверить: ${u.check_error}`
-      : `Установлена версия ${current}`;
   }
 
   function syncScope(box) {
@@ -589,7 +527,6 @@ function createPanels(ax) {
       const k = el.dataset.out;
       el.textContent = k === 'speed' ? (ax.speed() ? `×${ax.speed()}` : 'выкл') : k === 'fontSize' ? `${A[k]}px` : String(A[k]);
     });
-    syncProxy(box);
     $$('[data-preset]', box).forEach((b) => b.classList.toggle('on', b.dataset.preset === A.preset));
     $$('[data-accent]', box).forEach((b) => b.classList.toggle('on', b.dataset.accent.toLowerCase() === String(A.accent).toLowerCase()));
     $$('[data-layout-pick]', box).forEach((b) => b.classList.toggle('on', b.dataset.layoutPick === A.layout));
@@ -818,53 +755,6 @@ function createPanels(ax) {
     ax.refresh();
   }
 
-  // Сайты напрямую: тот же список, но маршрут решает SOCKS-релей.
-  const bypassSites = (b) => (Array.isArray(b?.proxy_bypass) ? b.proxy_bypass : []);
-  let bpKey = '';
-  function syncBypass(box) {
-    const el = $('#pxBypassList', box);
-    if (!el) return;
-    const list = bypassSites(ax.B);
-    const key = JSON.stringify(list);
-    if (key === bpKey) return;
-    bpKey = key;
-    el.innerHTML = list.length
-      ? list.slice().reverse().map((s) => row(esc(s), '', `<button class="ib sm" data-pxb-rm="${esc(s)}" title="Снова через прокси">${icon('x')}</button>`)).join('')
-      : row('Пока ни одного сайта', 'Например: yandex.ru, vk.com, gosuslugi.ru', '');
-  }
-  function addBypassSite() {
-    const input = $('#pxBypassIn');
-    const v = input.value.trim();
-    const site = sleepSite(v);
-    input.classList.toggle('bad', !site);
-    if (!site) {
-      ax.toast(v ? 'Не похоже на адрес сайта' : 'Впишите сайт, например yandex.ru');
-      input.focus();
-      return;
-    }
-    const list = bypassSites(ax.B);
-    const has = list.find((s) => site === s || site.endsWith(`.${s}`));
-    if (has) {
-      input.value = '';
-      ax.toast(has === site ? `${site} уже идёт напрямую` : `${site} уже покрыт: ${has}`);
-      return;
-    }
-    if (list.length >= 200) {
-      ax.toast('Не больше 200 сайтов: уберите лишние');
-      return;
-    }
-    ax.B.proxy_bypass = [...list, site];
-    input.value = '';
-    ax.saveSettings(true);
-    ax.refresh();
-    ax.toast(`${site} теперь идёт напрямую, мимо прокси`);
-  }
-  function removeBypassSite(site) {
-    ax.B.proxy_bypass = bypassSites(ax.B).filter((s) => s !== site);
-    ax.saveSettings(true);
-    ax.refresh();
-  }
-
   // Выбранная поисковая система: пилюли, поле своего адреса и подписи с её именем.
   function syncSearch(box) {
     const B = ax.B;
@@ -1030,13 +920,6 @@ function createPanels(ax) {
   function onInput(e) {
     const el = e.target;
     if (el.id === 'wpFile') return;
-    if (el.id === 'pxSwitch') {
-      if (!PX.ready || PX.kind !== proxyMode()) { syncProxy(sheet); return; }
-      // Выключили WARP здесь — значит, совсем: щит, оставленный щитом же, прячется.
-      if (!el.checked && PX.kind === 'warp') ax.keepNetBtn(false);
-      ax.send({ cmd: 'proxy', on: el.checked });
-      return;
-    }
     if (el.dataset.extensionToggle) {
       requestExtensions({ cmd: 'extension_toggle', id: el.dataset.extensionToggle, on: el.checked });
       return;
@@ -1080,20 +963,12 @@ function createPanels(ax) {
     if (b.dataset.ua) { pickAgent(b.dataset.ua); return; }
     if (b.dataset.ref) { pickReferer(b.dataset.ref); return; }
     if (b.dataset.nsRm) { removeSleepSite(b.dataset.nsRm); return; }
-    if (b.dataset.pxbRm) { removeBypassSite(b.dataset.pxbRm); return; }
-    if (b.dataset.px) { pickProxy(b.dataset.px); return; }
     switch (b.dataset.act) {
       case 'close': close(); break;
       case 'search-custom': applyCustomSearch(); break;
       case 'ua-custom': applyCustomAgent(); break;
       case 'ref-custom': applyCustomReferer(); break;
       case 'ns-add': addSleepSite(); break;
-      case 'px-bypass-add': addBypassSite(); break;
-      case 'warp-install': ax.send({ cmd: 'proxy_setup' }); break;
-      case 'warp-cancel': ax.send({ cmd: 'proxy_setup_cancel' }); break;
-      case 'warp-unkeep': ax.keepNetBtn(false); syncProxy(sheet); break;
-      case 'warp-terms': ax.send({ cmd: 'new_tab', input: 'https://www.cloudflare.com/application/terms/' }); break;
-      case 'warp-privacy': ax.send({ cmd: 'new_tab', input: 'https://www.cloudflare.com/application/privacypolicy/' }); break;
       case 'extension-store':
         ax.send({ cmd: 'new_tab', input: 'https://chromewebstore.google.com/category/extensions' });
         break;
@@ -1118,8 +993,7 @@ function createPanels(ax) {
       case 'extension-remove':
         requestExtensions({ cmd: 'extension_remove', id: b.dataset.extensionId });
         break;
-      case 'px-apply': applyProxy(); break;
-      // Своя картинка фона остаётся у владельца: в тексте темы её нет. Как и щит WARP.
+      // Своя картинка фона остаётся у владельца: в тексте темы её нет.
       case 'copy': ax.copyText(JSON.stringify({ ...ax.A, bgImage: undefined, netBtnKept: undefined }, null, 2)); ax.toast('Тема скопирована'); break;
       case 'import-toggle': { const box = $('.import-box', sheet); box.hidden = !box.hidden; break; }
       case 'import-apply': importTheme(); break;
@@ -1141,317 +1015,13 @@ function createPanels(ax) {
       case 'install': ax.send({ cmd: 'install' }); b.classList.add('busy'); break;
       case 'default': ax.send({ cmd: 'open_default_apps' }); break;
       case 'notes': ax.openNotes(); break;
-      case 'update':
-        if (ax.update()?.latest) ax.openUpdate();
-        else ax.send({ cmd: 'update_check' });
-        break;
       case 'history': ax.openHistory(true); break;
       case 'tasks': ax.openTasks(); break;
       case 'downloads': ax.openDownloads(); break;
       case 'dl-dir': ax.send({ cmd: 'downloads_folder_pick' }); break;
       case 'dl-dir-reset': ax.send({ cmd: 'downloads_folder_reset' }); break;
-      case 'beta-open': { const box = $('#betaBox'); box.hidden = !box.hidden; if (!box.hidden) $('#betaContact').focus(); break; }
-      case 'beta-cancel': $('#betaBox').hidden = true; break;
-      case 'beta-send': {
-        const contact = $('#betaContact').value.trim();
-        if (!contact) { $('#betaContact').classList.add('bad'); $('#betaContact').focus(); break; }
-        $('#betaContact').classList.remove('bad');
-        ax.send({ cmd: 'beta_apply', contact, about: $('#betaAbout').value.trim() });
-        $('#betaBox').hidden = true;
-        break;
-      }
-      case 'bug-open': toggleBug(); break;
-      case 'bug-cancel': toggleBug(false); break;
-      case 'bug-send': sendBug(); break;
-      case 'bug-attach': $('#bugPick').click(); break;
-      case 'bug-unattach': unattach(+b.dataset.slot); break;
       default: break;
     }
-  }
-
-  // ---------- «Сообщить о проблеме» ----------
-  // Журнал читает и чистит Rust: интерфейс знает только, сколько его уйдёт.
-  function toggleBug(on) {
-    const box = $('#bugBox');
-    box.hidden = on === undefined ? !box.hidden : !on;
-    if (box.hidden) return;
-    ax.send({ cmd: 'report_info' });
-    // Форма целиком на виду, с кнопкой «Отправить».
-    requestAnimationFrame(() => {
-      $('#bugText')?.focus({ preventScroll: true });
-      box.scrollIntoView({ block: 'nearest', behavior: ax.speed() ? 'smooth' : 'auto' });
-    });
-  }
-  function sendBug() {
-    const input = $('#bugText');
-    const text = input.value.trim();
-    // Ctrl+Enter, пока отчёт ещё уходит, не шлёт его второй раз.
-    if ($('#bugSend').classList.contains('busy')) return;
-    if (!text) { ax.toast('Опишите, что не работает'); input.focus(); return; }
-    $('#bugSend').classList.add('busy');
-    // Файлы ещё переписываются в Astra — отчёт уйдёт, как только они допишутся.
-    if (bugFiles.some((f) => f.state === 'wait' || f.state === 'copy')) { bugSendLater = true; return; }
-    const files = bugFiles.filter((f) => f.state === 'ok').map((f) => ({ slot: f.slot, name: f.name }));
-    ax.send({ cmd: 'report', text, log: $('#bugLog').checked, files });
-  }
-
-  // Файлы к отчёту. Интерфейс читает их сам и передаёт в Rust кусками (base64):
-  // следующий кусок — после ответа на предыдущий. Rust ещё раз проверяет тип по
-  // первым байтам, а перед отправкой убирает у фото и видео место съёмки.
-  let bugFiles = [];
-  let bugSlot = 0;
-  let bugCopying = null;
-  let bugSendLater = false;
-  function bugKind(f) {
-    const ext = (f.name.match(/\.([^.]+)$/)?.[1] || '').toLowerCase();
-    const type = (f.type || '').toLowerCase();
-    if (/heic|heif/.test(type) || ext === 'heic' || ext === 'heif') return 'heic';
-    if (/^image\/(png|jpeg|gif|webp|avif)$/.test(type) || /^(png|jpe?g|gif|webp|avif)$/.test(ext)) return 'image';
-    if (/^video\//.test(type) || /^(mp4|m4v|mov|webm|mkv|3gp)$/.test(ext)) return 'video';
-    if (/^text\//.test(type) || /^(txt|log|json|md|csv)$/.test(ext)) return 'text';
-    return '';
-  }
-  function attach(list) {
-    const box = $('#bugBox');
-    if (!list?.length || !box || box.hidden) return;
-    let total = bugFiles.reduce((n, f) => n + f.size, 0);
-    for (const file of list) {
-      const kind = bugKind(file);
-      let why = '';
-      if (bugFiles.length >= BUG_MAX_FILES) why = `Не больше ${BUG_MAX_FILES} файлов`;
-      else if (kind === 'heic') why = 'HEIC не открыть в браузере — сохраните фото как JPG или PNG';
-      else if (!kind) why = `«${file.name}» не приложить: подойдут фото, снимки экрана, видео и текст`;
-      else if (!file.size) why = `«${file.name}» пустой`;
-      else if (total + file.size > BUG_MAX_MB * 1024 * 1024) why = `Файлы вместе — не больше ${BUG_MAX_MB} МБ`;
-      if (why) { ax.toast(why); if (bugFiles.length >= BUG_MAX_FILES) break; continue; }
-      // Место по кругу: ответ про убранный файл не спутать с новым на том же месте.
-      while (bugFiles.some((f) => f.slot === bugSlot)) bugSlot = (bugSlot + 1) % BUG_SLOTS;
-      // Снимок из буфера обмена приходит как image.png.
-      const name = /^image\.(png|jpe?g|gif|webp)$/i.test(file.name) ? `Снимок экрана.${file.name.split('.').pop()}` : file.name;
-      bugFiles.push({ slot: bugSlot, file, name, size: file.size, kind, sent: 0, state: 'wait', url: kind === 'text' ? '' : URL.createObjectURL(file) });
-      bugSlot = (bugSlot + 1) % BUG_SLOTS;
-      total += file.size;
-    }
-    renderBugFiles();
-    pumpBugFiles();
-  }
-  function unattach(slot) {
-    const f = bugFiles.find((x) => x.slot === slot);
-    if (!f) return;
-    if (f.url) URL.revokeObjectURL(f.url);
-    bugFiles = bugFiles.filter((x) => x !== f);
-    if (bugCopying === f) bugCopying = null;
-    if (f.state !== 'wait') ax.send({ cmd: 'report_file_drop', slot });
-    renderBugFiles();
-    pumpBugFiles();
-  }
-  function clearBugFiles() {
-    for (const f of bugFiles) if (f.url) URL.revokeObjectURL(f.url);
-    bugFiles = [];
-    bugCopying = null;
-    renderBugFiles();
-  }
-  const b64 = (bytes) => {
-    let s = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-    return btoa(s);
-  };
-  async function pumpBugFiles() {
-    if (bugCopying) return;
-    const f = bugFiles.find((x) => x.state === 'wait');
-    if (!f) {
-      if (bugSendLater) { bugSendLater = false; $('#bugSend')?.classList.remove('busy'); sendBug(); }
-      return;
-    }
-    bugCopying = f;
-    f.state = 'copy';
-    sendBugChunk(f);
-  }
-  async function sendBugChunk(f) {
-    let bytes;
-    try {
-      bytes = new Uint8Array(await f.file.slice(f.sent, f.sent + BUG_CHUNK).arrayBuffer());
-    } catch {
-      onReportFile({ slot: f.slot, error: `«${f.name}» не прочитать — может, его переместили` });
-      return;
-    }
-    if (bugCopying !== f) return;
-    f.expect = f.sent + bytes.length;
-    ax.send({ cmd: 'report_file', slot: f.slot, offset: f.sent, data: b64(bytes) });
-  }
-  function onReportFile(m) {
-    const f = bugCopying;
-    if (!f || f.slot !== m.slot) return;
-    if (m.error) {
-      bugCopying = null;
-      if (f.url) URL.revokeObjectURL(f.url);
-      bugFiles = bugFiles.filter((x) => x !== f);
-      ax.toast(m.error);
-      // Файл не принят — и отчёт с ним не уйдёт сам: человек решит, отправлять ли без него.
-      if (bugSendLater) { bugSendLater = false; $('#bugSend')?.classList.remove('busy'); }
-      renderBugFiles();
-      pumpBugFiles();
-      return;
-    }
-    if (m.size !== f.expect) return;
-    f.sent = m.size;
-    if (f.sent >= f.size) { f.state = 'ok'; bugCopying = null; }
-    renderBugFile(f);
-    if (bugCopying === f) sendBugChunk(f);
-    else pumpBugFiles();
-  }
-  function bugThumb(f) {
-    if (f.kind === 'image') return `<img src="${esc(f.url)}" alt="">`;
-    if (f.kind === 'video') return `<video src="${esc(f.url)}" muted preload="metadata"></video><span class="play">${icon('play')}</span>`;
-    return icon('file');
-  }
-  function renderBugFiles() {
-    const wrap = $('#bugFiles');
-    if (!wrap) return;
-    wrap.hidden = !bugFiles.length;
-    wrap.innerHTML = bugFiles.map((f) => `<div class="bug-file" data-slot="${f.slot}">
-        <span class="th">${bugThumb(f)}</span>
-        <span class="nm"><b title="${esc(f.name)}">${esc(f.name)}</b><small></small></span>
-        <button class="ib sm" data-act="bug-unattach" data-slot="${f.slot}" title="Убрать">${icon('x')}</button>
-        <span class="bar"><i></i></span></div>`).join('')
-      + (bugFiles.length ? '<p class="bug-files-note">У фото и видео Astra уберёт место съёмки и данные камеры. То, что видно на самом снимке, уйдёт как есть.</p>' : '');
-    for (const f of bugFiles) renderBugFile(f);
-    const note = $('#bugFilesNote');
-    if (note) {
-      const left = BUG_MAX_FILES - bugFiles.length;
-      const used = bugFiles.reduce((n, x) => n + x.size, 0);
-      note.textContent = bugFiles.length
-        ? `${bugFiles.length} из ${BUG_MAX_FILES}, ${size(used)} из ${BUG_MAX_MB} МБ${left ? '' : ' — больше не добавить'}`
-        : `Снимки экрана, фото, видео, текст — до ${BUG_MAX_FILES} файлов и ${BUG_MAX_MB} МБ. Можно перетащить сюда или вставить снимок через Ctrl+V`;
-    }
-  }
-  function renderBugFile(f) {
-    const el = $(`.bug-file[data-slot="${f.slot}"]`);
-    if (!el) return;
-    const done = f.state === 'ok';
-    el.classList.toggle('copy', !done);
-    $('small', el).textContent = done || !f.size ? size(f.size) : `${size(f.size)} · ${Math.floor((f.sent / f.size) * 100)}%`;
-    $('.bar i', el).style.width = `${done ? 100 : (f.sent / f.size) * 100}%`;
-  }
-  function bindBugFiles() {
-    const box = $('#bugBox');
-    const pick = $('#bugPick');
-    pick.addEventListener('change', () => { attach(Array.from(pick.files || [])); pick.value = ''; });
-    const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
-    box.addEventListener('dragover', (e) => {
-      if (!hasFiles(e)) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'copy';
-      box.classList.add('drag');
-    });
-    box.addEventListener('dragleave', (e) => { if (!box.contains(e.relatedTarget)) box.classList.remove('drag'); });
-    box.addEventListener('drop', (e) => {
-      box.classList.remove('drag');
-      if (!hasFiles(e)) return;
-      e.preventDefault();
-      attach(Array.from(e.dataTransfer.files || []));
-    });
-    // Снимок экрана из буфера: Win+Shift+S, PrtSc, «Копировать изображение».
-    box.addEventListener('paste', (e) => {
-      const files = Array.from(e.clipboardData?.files || []);
-      if (!files.length || (e.clipboardData.types || []).includes('text/plain')) return;
-      e.preventDefault();
-      attach(files);
-    });
-  }
-  const size = (n) => (n < 1024 ? `${n} Б` : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} КБ` : `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} МБ`);
-  function onReportInfo(m) {
-    const note = $('#bugLogNote');
-    if (!note) return;
-    const n = Math.max(0, +m.log || 0);
-    // Журнал WARP Rust прикладывает сам, если WARP включали недавно.
-    note.textContent = n
-      ? `${size(n)} — последние записи Astra о его работе${m.warp ? ' и журнал WARP' : ''}, без адресов страниц и личных данных`
-      : 'Журнал пока пуст';
-  }
-  // «Написать ещё» из ответа разработчика: открыть форму, когда откроются настройки.
-  let wantBug = false;
-  const bugSoon = () => { wantBug = true; };
-
-  // «Ваши сообщения»: что отправили и что ответил разработчик (ui/answers.js).
-  let msgsShape = '';
-  function renderMsgs() {
-    const box = $('#msgList');
-    const list = ax.answers?.list() || [];
-    const shape = JSON.stringify(list);
-    if (!box || shape === msgsShape) return;
-    msgsShape = shape;
-    box.hidden = !list.length;
-    const day = (sec) => new Date(sec * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
-    box.innerHTML = list.length ? `<div class="msgs-t">Ваши сообщения</div>${list.map((m) => (m.answer
-      ? `<div class="msg">${ax.answers.card(m)}</div>`
-      : `<div class="msg"><div class="ans-quote"><small>Вы писали ${day(m.at)} · ответа пока нет</small><p>${esc(m.text)}</p></div></div>`)).join('')}` : '';
-  }
-
-  function onReported(m) {
-    $('#bugSend')?.classList.remove('busy');
-    bugSendLater = false;
-    if (!built) return;
-    if (!m.done) {
-      // Rust уже забрал файлы под неудавшийся отчёт: для новой попытки перепишем их заново.
-      for (const f of bugFiles) { f.state = 'wait'; f.sent = 0; }
-      bugCopying = null;
-      renderBugFiles();
-      pumpBugFiles();
-      return;
-    }
-    $('#bugText').value = '';
-    clearBugFiles();
-    toggleBug(false);
-  }
-
-  // ---------- WARP и прокси ----------
-  // Состояние щита (net::View): галочка включает и выключает сам прокси, как и щит.
-  let PX = { ready: false, on: false, state: 'absent', kind: 'warp', addr: '', env: false };
-  // Чем сейчас должны идти вкладки: AXIOM_PROXY важнее настроек.
-  const pickedMode = () => (ax.B.proxy_mode === 'custom' ? 'custom' : 'warp');
-  const proxyMode = () => (PX.env ? 'custom' : pickedMode());
-  function onProxy(m) {
-    PX = { ...PX, ...m };
-    syncProxy(sheet);
-  }
-  function syncProxy(box) {
-    const seg = $('#pxSeg', box);
-    if (!seg) return;
-    const picked = pickedMode();
-    const mode = proxyMode();
-    const warp = mode === 'warp';
-    $$('[data-px]', seg).forEach((b) => b.classList.toggle('on', b.dataset.px === picked));
-    // Источник только что сменили, а Rust ещё не ответил: состояние пока прежнего.
-    const fresh = PX.kind === mode;
-    const s = fresh ? PX.state : '';
-    $('#pxCustomRow', box).hidden = picked !== 'custom';
-    $('#warpV6Row', box).hidden = picked !== 'warp';
-    $('#warpInstall', box).hidden = !warp || !['absent', 'failed'].includes(s);
-    $('#warpCancel', box).hidden = !warp || s !== 'installing';
-    $('#warpKeepRow', box).hidden = !warp || !PX.ready || PX.on || ax.A.netBtnKept !== true;
-    $('#pxSwitchName', box).textContent = warp ? 'Включить WARP' : 'Включить прокси';
-    const control = $('#pxSwitch', box);
-    control.checked = fresh && PX.on;
-    control.disabled = !fresh || !PX.ready || s === 'restart' || s === 'restarting';
-    const via = warp ? 'Cloudflare' : PX.addr.replace(/^[a-z0-9]+:[/][/]/i, '');
-    $('#pxStatus', box).textContent = !fresh ? ''
-      : s === 'failed' ? (PX.error || 'Установка WARP не удалась')
-      : s === 'absent' ? 'Выключен. Для первого подключения установите WARP'
-      : s === 'installing' ? 'Установка WARP…'
-      : s === 'unset' ? 'Впишите адрес своего прокси ниже'
-      : s === 'restarting' ? 'Astra перезапускается, чтобы подключить прокси'
-      : s === 'restart' ? 'Перезапустите Astra, чтобы подключить прокси'
-      : !PX.on ? 'Выключен: вкладки идут напрямую'
-      : s === 'up' ? `Включён: вкладки и панель ИИ идут через ${via}`
-      : s === 'down' ? (warp ? 'Включён, но не подключается — страницы не открываются' : 'Включён, но прокси не отвечает — страницы не открываются')
-      : 'Включён, подключается…';
-    const input = $('#pxIn', box);
-    if (document.activeElement !== input) input.value = ax.B.proxy_custom || '';
-    syncBypass(box);
-    $('#pxNote', box).textContent = PX.env ? `Сейчас действует AXIOM_PROXY: ${PX.addr} — настройки применятся без неё`
-      : picked === 'warp' ? 'Бесплатно и вписывать ничего не нужно: сайты видят адрес Cloudflare, а не ваш'
-      : 'Свой SOCKS5- или HTTP-прокси: впишите его адрес ниже';
   }
 
   let extensions = null;
@@ -1524,23 +1094,6 @@ function createPanels(ax) {
     status.hidden = !status.textContent;
   }
 
-  function pickProxy(mode) {
-    if (ax.B.proxy_mode === mode) return;
-    ax.B.proxy_mode = mode;
-    syncProxy(sheet);
-    // Свой прокси без адреса — сначала адрес; сохраняем, когда его впишут.
-    if (mode === 'custom' && !ax.B.proxy_custom) { $('#pxIn', sheet)?.focus(); }
-    ax.saveSettings(true);
-  }
-  function applyProxy() {
-    const input = $('#pxIn', sheet);
-    if (!input) return;
-    ax.B.proxy_custom = input.value.trim();
-    ax.B.proxy_mode = 'custom';
-    syncProxy(sheet);
-    ax.saveSettings(true);
-  }
-
   function importTheme() {
     let obj;
     try { obj = JSON.parse($('#themeJson').value); } catch { ax.toast('Это не JSON'); return; }
@@ -1591,20 +1144,9 @@ function createPanels(ax) {
     sheet.addEventListener('click', onClick);
     sheet.addEventListener('keydown', (e) => {
       if (e.target.id === 'seCustomIn' && e.key === 'Enter') applyCustomSearch();
-      // Enter в «Найти настройку» — тот же вопрос помощнику.
-      if (e.target.id === 'setFind' && e.key === 'Enter' && e.target.value.trim()) {
-        const q = e.target.value;
-        e.target.value = '';
-        filter('');
-        show('helper');
-        helper.ask(q);
-      }
-      if (e.target.id === 'pxIn' && e.key === 'Enter') applyProxy();
-      if (e.target.id === 'bugText' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) sendBug();
       if (e.target.id === 'uaCustomIn' && e.key === 'Enter') applyCustomAgent();
       if (e.target.id === 'refCustomIn' && e.key === 'Enter') applyCustomReferer();
       if (e.target.id === 'nsIn' && e.key === 'Enter') addSleepSite();
-      if (e.target.id === 'pxBypassIn' && e.key === 'Enter') addBypassSite();
     });
     sheet.addEventListener('pointerdown', dragBar);
     sheet.addEventListener('pointerdown', orderDown);
@@ -1705,7 +1247,6 @@ function createPanels(ax) {
   function open(id) {
     if (!built) build();
     if (id) show(id);
-    if (wantBug) { wantBug = false; toggleBug(true); }
     if (leaving) {
       // Настройки открыли снова, пока прежний лист уходил: он возвращается с начала.
       const a = leaving;
@@ -1718,7 +1259,7 @@ function createPanels(ax) {
     if (sheet.classList.contains('on')) return;
     sheet.classList.add('on');
     $('#setBtn').classList.add('on');
-    requestAnimationFrame(() => (section === 'helper' ? $('#hpIn') : $('#setFind'))?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => $('#setFind')?.focus({ preventScroll: true }));
   }
   function drop() {
     sheet.inert = false;
@@ -1943,5 +1484,5 @@ function createPanels(ax) {
     return many;
   }
 
-  return { open, hide, leave, close, isOpen, sync, helperPanel, agentReply: (m) => helper.agentReply(m), onProxy, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, bugSoon };
+  return { open, hide, leave, close, isOpen, sync, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onWallpaper };
 }
