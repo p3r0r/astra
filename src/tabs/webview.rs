@@ -69,7 +69,6 @@ pub fn browser_args(force_dark: bool) -> String {
     // в #145 вживую восемью вариантами флагов, профилей и AppUserModelID.
     let disable = vec![
         "msPdfOOUI".to_owned(),
-        "msSmartScreenProtection".to_owned(),
         "AudioServiceOutOfProcess".to_owned(),
     ];
     let mut enable: Vec<String> = Vec::new();
@@ -1104,7 +1103,7 @@ mod args_tests {
         let args = browser_args(true);
         assert_eq!(args.matches("--disable-features=").count(), 1);
         assert_eq!(args.matches("--enable-features=").count(), 1);
-        assert!(args.contains("msSmartScreenProtection"));
+        assert!(!args.contains("msSmartScreenProtection"));
         // Без регистрации в диспетчере задач строки движка теряют значок Astra (#145).
         assert!(!args.contains("msWindowsTaskManager"));
         assert!(args.contains("--enable-features=WebContentsForceDark"));

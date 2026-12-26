@@ -324,13 +324,19 @@ fn install(url: &str, name: &str) -> Result<()> {
 /// Скачать установщик `url` под именем `name`, после скачивания позвать `downloaded`
 /// (как бы оно ни прошло), запустить установщик и дождаться WebView2.
 fn install_downloaded(url: &str, name: &str, downloaded: impl FnOnce()) -> Result<()> {
-    let dir = std::env::temp_dir().join(format!("axiom-webview2-{}", std::process::id()));
-    fs::create_dir_all(&dir).context("не удалось создать временную папку")?;
-    let setup = dir.join(name);
+    let dir = tempfile::Builder::new().prefix("astra-webview2-").tempdir()
+        .context("не удалось создать временную папку")?;
+    let setup = dir.path().join(name);
     let fetched = download(url, &setup);
     downloaded();
-    let result = fetched.and_then(|()| run(&setup));
-    let _ = fs::remove_dir_all(&dir);
+    let result = fetched.and_then(|()| {
+        let _verified_file = if test_server().is_none() {
+            Some(verify_installer(&setup)?)
+        } else {
+            None
+        };
+        run(&setup)
+    });
     // Загрузчик закончил: WebView2 обычно виден сразу, но дадим ему пару секунд. Код
     // ошибки не мешает, если WebView2 всё же встал (или его уже поставили рядом).
     let wait = if result.is_ok() { 10 } else { 2 };
@@ -345,6 +351,81 @@ fn install_downloaded(url: &str, name: &str, downloaded: impl FnOnce()) -> Resul
     Ok(())
 }
 
+/// Windows checks the signed file and its trust chain; the verified signer must be Microsoft.
+fn verify_installer(path: &Path) -> Result<fs::File> {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use windows::Win32::{
+        Foundation::{HANDLE, HWND},
+        Security::{Cryptography::*, WinTrust::*},
+    };
+    use windows_core::{HSTRING, PCWSTR};
+
+    // Keep write and delete sharing disabled through launch, so the verified bytes cannot be replaced.
+    let file = fs::OpenOptions::new().read(true).share_mode(1).open(path)?;
+    let path = HSTRING::from(path.as_os_str());
+    let mut info = WINTRUST_FILE_INFO {
+        cbStruct: size_of::<WINTRUST_FILE_INFO>() as u32,
+        pcwszFilePath: PCWSTR(path.as_ptr()),
+        hFile: HANDLE(file.as_raw_handle()),
+        ..Default::default()
+    };
+    let mut data = WINTRUST_DATA {
+        cbStruct: size_of::<WINTRUST_DATA>() as u32,
+        dwUIChoice: WTD_UI_NONE,
+        fdwRevocationChecks: WTD_REVOKE_WHOLECHAIN,
+        dwUnionChoice: WTD_CHOICE_FILE,
+        Anonymous: WINTRUST_DATA_0 { pFile: &mut info },
+        dwStateAction: WTD_STATEACTION_VERIFY,
+        dwProvFlags: WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT,
+        ..Default::default()
+    };
+    let mut action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+    let mut organization = [0u16; 128];
+    // SAFETY: all inputs and the verified file handle stay alive; signer pointers are used before CLOSE.
+    let (status, len) = unsafe {
+        let status = WinVerifyTrustEx(HWND::default(), &mut action, &mut data);
+        let len = if status == 0 {
+            let provider = WTHelperProvDataFromStateData(data.hWVTStateData);
+            let signer = (!provider.is_null())
+                .then(|| WTHelperGetProvSignerFromChain(provider, 0, false, 0).as_ref())
+                .flatten();
+            let policy = CERT_CHAIN_POLICY_PARA {
+                cbSize: size_of::<CERT_CHAIN_POLICY_PARA>() as u32,
+                // WebView2 is signed under Microsoft Root Certificate Authority 2011.
+                dwFlags: MICROSOFT_ROOT_CERT_CHAIN_POLICY_CHECK_APPLICATION_ROOT_FLAG,
+                ..Default::default()
+            };
+            let mut chain = CERT_CHAIN_POLICY_STATUS {
+                cbSize: size_of::<CERT_CHAIN_POLICY_STATUS>() as u32,
+                ..Default::default()
+            };
+            let cert = signer
+                .filter(|s| !s.pChainContext.is_null() && CertVerifyCertificateChainPolicy(
+                    CERT_CHAIN_POLICY_MICROSOFT_ROOT, s.pChainContext, &policy, &mut chain
+                ).as_bool() && chain.dwError == 0)
+                .and_then(|s| s.pasCertChain.as_ref());
+            cert.filter(|cert| !cert.pCert.is_null()).map_or(0, |cert| {
+                CertGetNameStringW(cert.pCert, CERT_NAME_ATTR_TYPE, 0,
+                    Some(szOID_ORGANIZATION_NAME.as_ptr().cast()), Some(&mut organization))
+            })
+        } else {
+            0
+        };
+        data.dwStateAction = WTD_STATEACTION_CLOSE;
+        let _ = WinVerifyTrustEx(HWND::default(), &mut action, &mut data);
+        (status, len as usize)
+    };
+    if status != 0 {
+        bail!("Windows не подтвердила подпись установщика WebView2 ({status:#010x})");
+    }
+    if len < 2 || len > organization.len()
+        || !organization[..len - 1].iter().copied().eq("Microsoft Corporation".encode_utf16())
+    {
+        bail!("не удалось подтвердить подпись Microsoft у установщика WebView2");
+    }
+    Ok(file)
+}
+
 fn download(url: &str, to: &Path) -> Result<()> {
     // Загрузчику (2 МБ) хватит 5 минут, полному установщику (290 МБ) — получаса.
     let max_time = if url == STANDALONE { "1800" } else { "300" };
@@ -357,6 +438,7 @@ fn download(url: &str, to: &Path) -> Result<()> {
     let out = crate::system::curl::curl()
         .args(["--proto", proto, "--proto-redir", proto])
         .args(["--fail", "--location", "--retry", "2"])
+        .args(["--max-filesize", "536870912"])
         .args(["--max-time", max_time])
         .arg("--output")
         .arg(to)
@@ -500,6 +582,17 @@ fn elevated(setup: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn installer_requires_a_trusted_microsoft_signature() -> Result<()> {
+        let file = tempfile::NamedTempFile::new()?;
+        fs::write(file.path(), b"not a signed installer")?;
+        assert!(verify_installer(file.path()).is_err());
+        if let Some(path) = std::env::var_os("ASTRA_TEST_MICROSOFT_INSTALLER") {
+            verify_installer(Path::new(&path))?;
+        }
+        Ok(())
+    }
 
     #[test]
     fn edge_update_log_tail_reads_utf16_and_keeps_errors() -> std::io::Result<()> {

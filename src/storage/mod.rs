@@ -10,6 +10,8 @@ pub mod permissions;
 pub mod pinned;
 pub mod session;
 pub mod zoom;
+#[cfg(windows)]
+mod windows_profile;
 
 use std::{
     fs,
@@ -38,7 +40,11 @@ impl Paths {
 
     /// Создаёт папку профиля или закрывает от чужих уже существующую.
     fn open(root: PathBuf) -> Result<Self> {
+        #[cfg(not(windows))]
         private_dir(&root)
+            .with_context(|| format!("не удалось создать папку профиля {}", root.display()))?;
+        #[cfg(windows)]
+        windows_profile::create(&root)
             .with_context(|| format!("не удалось создать папку профиля {}", root.display()))?;
         owner::close_root(&root);
         Ok(Self { root })

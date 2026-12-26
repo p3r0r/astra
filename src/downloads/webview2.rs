@@ -10,24 +10,8 @@
 //! с тем же адресом и путём считаем продолжением: номер прежний, а события
 //! от устаревших объектов игнорируются.
 //!
-//! Файл опасного типа (`.exe`, `.msi`, `.bat`…), скачанный без явного действия
-//! пользователя, Edge не сохраняет, пока в его окне загрузок не нажмут
-//! «Оставить», а это окно мы прячем — загрузка так и висела бы «идущей».
-//! Поэтому проверку типа файла (`SaveFileSecurityCheckStarting`) для таких
-//! файлов придерживаем и спрашиваем в своём списке.
-//!
-//! SmartScreen (проверка файлов и адресов на серверах Microsoft) в движке
-//! выключен (`msSmartScreenProtection` в `tabs::webview::browser_args`): его
-//! вопросы тоже ждали бы ответа в спрятанном окне Edge, и загрузка зависала.
-//! Репутацию файла никто не проверяет, остаются отметка «из интернета» (MOTW),
-//! антивирус и наши проверки: тип файла по списку и, после загрузки, начало
-//! файла — программа под безобидным именем спрашивается так же, как `.exe`.
-//!
-//! Окно загрузок Edge открывается и без `DownloadStarting`: ссылка `target=_blank`
-//! на файл открывает новое окно, WebView2 закрывает его, когда выясняется, что
-//! это загрузка, и передаёт её открывшей странице вместе со своим окном.
-//! Поэтому, где Edge спрашивать не нужно, его окно закрываем, как только оно
-//! откроется (`hide_edge_dialog`).
+//! Astra спрашивает о файлах опасного типа в своём списке. Подтверждение
+//! продолжает штатную проверку WebView2, а его предупреждения остаются доступными.
 //!
 //! Тогда же объект загрузки замолкает: вкладку, открытую только ради файла
 //! (ссылка с `target=_blank`, `window.open`), WebView2 закрывает и отдаёт загрузку
@@ -48,7 +32,7 @@ use std::{
 use tao::event_loop::EventLoopProxy;
 use webview2_com::{
     BytesReceivedChangedEventHandler, DownloadStartingEventHandler,
-    IsDefaultDownloadDialogOpenChangedEventHandler, Microsoft::Web::WebView2::Win32::*,
+    Microsoft::Web::WebView2::Win32::*,
     SaveFileSecurityCheckStartingEventHandler, StateChangedEventHandler, take_pwstr,
 };
 use windows_core::{BOOL, HSTRING, Interface, PWSTR};
@@ -62,7 +46,7 @@ const PROGRESS_EVERY: Duration = Duration::from_millis(250);
 
 /// Типы, которые Edge без жеста пользователя или без прошлых визитов на сайт
 /// не сохраняет молча: `DANGEROUS` и `ALLOW_ON_USER_GESTURE` для Windows
-/// в `download_file_types.asciipb` Chromium (сверено в ноябре 2026), кроме [`QUIET`].
+/// в `download_file_types.asciipb` Chromium (сверено в ноябре 2026).
 /// Спрашиваем о них всегда: узнать, остановил бы файл сам Edge, нельзя.
 /// `.ini`, `.cfg`, `.local` и `.manifest` там именно `DANGEROUS`: положенные
 /// в «Загрузки» рядом с установщиком, они меняют то, как он запустится.
@@ -85,9 +69,7 @@ const CHROMIUM: &str = "\
 const MOUNTED: &str =
     "aab apk apks appinstaller dmg esd ipa iso msu ova pkg vhd vhdx vmdk wim xapk";
 
-/// Из списка Chromium, но это данные, а не программы: XML, его схема и части
-/// документов Office. Спрашивать о них — ложная тревога, а молчать нельзя:
-/// без жеста Edge придержал бы их в спрятанном окне. Пропускаем без вопроса.
+/// Для этих форматов оставляем решение штатной проверке WebView2.
 const QUIET: &str = "rels xml xsd";
 
 /// Проверка файла опасного типа, отложенная до ответа пользователя.
@@ -102,14 +84,8 @@ impl Pending {
     fn finish(self, keep: bool) -> windows_core::Result<()> {
         // SAFETY: объекты события живы, пока не завершена отсрочка; поток интерфейса.
         unsafe {
-            if keep {
-                // Снимает для этого файла проверку Edge целиком. SmartScreen выключен,
-                // так что от неё остаётся только вопрос о типе — на него и ответил человек.
-                self.args.SetSuppressDefaultPolicy(true)?;
-            } else {
-                self.args.SetCancelSave(true)?;
-            }
-            self.deferral.Complete()
+            let result = if keep { Ok(()) } else { self.args.SetCancelSave(true) };
+            result.and(self.deferral.Complete())
         }
     }
 }
@@ -153,55 +129,24 @@ pub fn install(webview: &WebView, tab: Option<TabId>, events: EventLoopProxy<Use
     let Ok(core) = webview.webview().cast::<ICoreWebView2_4>() else {
         return;
     };
-    let can_ask = watch_checks(&core, &events);
+    // SAFETY: configuration is on the owning WebView thread.
+    unsafe {
+        if let Ok(settings) = core.Settings().and_then(|s| s.cast::<ICoreWebView2Settings8>())
+            && let Err(err) = settings.SetIsReputationCheckingRequired(true)
+        {
+            eprintln!("не удалось явно включить проверку репутации WebView2: {err}");
+        }
+    }
+    watch_checks(&core, &events);
     let handler = DownloadStartingEventHandler::create(Box::new(move |_, args| {
         let Some(args) = args else { return Ok(()) };
         // SAFETY: args — живой COM-объект события, вызываем его в потоке интерфейса.
-        unsafe { on_starting(&args, tab, can_ask, &events) }
+        unsafe { on_starting(&args, tab, &events) }
     }));
     let mut token = 0i64;
     // SAFETY: core принадлежит webview, обработчик живёт, пока жив webview.
     if let Err(err) = unsafe { core.add_DownloadStarting(&handler, &mut token) } {
         eprintln!("загрузки недоступны: {err}");
-    }
-    // Без события проверки Edge сам спрашивает в своём окне про опасные файлы.
-    if can_ask {
-        hide_edge_dialog(&core, webview.controller());
-    }
-}
-
-/// Закрывает окно загрузок Edge у этого webview, как только оно откроется:
-/// у нас своя панель (см. описание модуля). Окно забирало себе клавиатуру —
-/// возвращаем её странице, если она на экране.
-fn hide_edge_dialog(core: &ICoreWebView2_4, controller: ICoreWebView2Controller) {
-    let Ok(core) = core.cast::<ICoreWebView2_9>() else {
-        return;
-    };
-    let handler =
-        IsDefaultDownloadDialogOpenChangedEventHandler::create(Box::new(move |sender, _| {
-            let Some(core) = sender.and_then(|s| s.cast::<ICoreWebView2_9>().ok()) else {
-                return Ok(());
-            };
-            let mut open = BOOL::default();
-            let mut visible = BOOL::default();
-            // SAFETY: живые объекты webview, поток интерфейса, указатели на локальные переменные.
-            unsafe {
-                core.IsDefaultDownloadDialogOpen(&mut open)?;
-                if !open.as_bool() {
-                    return Ok(());
-                }
-                core.CloseDefaultDownloadDialog()?;
-                controller.IsVisible(&mut visible)?;
-                if visible.as_bool() {
-                    controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)?;
-                }
-            }
-            Ok(())
-        }));
-    let mut token = 0i64;
-    // SAFETY: core принадлежит webview, обработчик живёт, пока жив webview.
-    if let Err(err) = unsafe { core.add_IsDefaultDownloadDialogOpenChanged(&handler, &mut token) } {
-        eprintln!("окно загрузок Edge не спрятать: {err}");
     }
 }
 
@@ -271,7 +216,6 @@ fn decide(id: DownloadId, keep: bool) -> bool {
 unsafe fn on_starting(
     args: &ICoreWebView2DownloadStartingEventArgs,
     tab: Option<TabId>,
-    can_ask: bool,
     events: &EventLoopProxy<UserEvent>,
 ) -> windows_core::Result<()> {
     // SAFETY (весь блок): методы живых COM-объектов, указатели на локальные переменные.
@@ -305,11 +249,8 @@ unsafe fn on_starting(
             path = unique_path(&path);
             args.SetResultFilePath(&HSTRING::from(path.as_os_str()))?;
         }
-        // Окно загрузок Edge не показываем: у нас своя панель. Без события проверки
-        // спросить о файле опасного типа нечем — пусть спросит Edge.
-        if can_ask || !(is_risky(&path) || is_quiet(&path)) {
-            args.SetHandled(true)?;
-        }
+        // wry скрывает окно по умолчанию. Оно нужно для предупреждений SmartScreen.
+        args.SetHandled(false)?;
 
         let id = resumed.unwrap_or_else(next_id);
         if resumed.is_none() {
@@ -547,11 +488,7 @@ unsafe fn on_check(
         args.FilePath(&mut raw)?;
         let path = PathBuf::from(take_pwstr(raw));
         // Данные из списка Chromium: Edge без жеста придержал бы их, а спрашивать незачем.
-        if is_quiet(&path) {
-            return args.SetSuppressDefaultPolicy(true);
-        }
-        // Остальные типы Edge пропускает сам, не задерживая загрузку.
-        if !is_risky(&path) {
+        if is_quiet(&path) || !is_risky(&path) {
             return Ok(());
         }
         // Загрузку узнаём только по пути: адреса самой загрузки в этом событии нет,
@@ -568,10 +505,7 @@ unsafe fn on_check(
         let Some((id, kept)) = found else {
             return Ok(());
         };
-        if kept {
-            // Новая попытка после обрыва связи: пользователь уже разрешил.
-            return args.SetSuppressDefaultPolicy(true);
-        }
+        if kept { return Ok(()); }
         let pending = Pending {
             args: args.clone(),
             deferral: args.GetDeferral()?,
