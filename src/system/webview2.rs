@@ -68,6 +68,26 @@ pub fn versions(webview: &wry::WebView) -> (Option<String>, Option<String>, bool
     (running, installed, restart)
 }
 
+pub fn watch_updates(
+    webview: &wry::WebView,
+    events: &tao::event_loop::EventLoopProxy<crate::events::UserEvent>,
+) {
+    use webview2_com::NewBrowserVersionAvailableEventHandler;
+    use wry::WebViewExtWindows;
+
+    let events = events.clone();
+    let handler = NewBrowserVersionAvailableEventHandler::create(Box::new(move |_, _| {
+        let _ = events.send_event(crate::events::UserEvent::EngineUpdateAvailable);
+        Ok(())
+    }));
+    let mut token = 0;
+    if let Err(err) = unsafe {
+        webview.environment().add_NewBrowserVersionAvailable(&handler, &mut token)
+    } {
+        eprintln!("Не удалось подписаться на обновления WebView2: {err}");
+    }
+}
+
 pub fn shown(err: &anyhow::Error) -> bool {
     err.downcast_ref::<Shown>().is_some()
 }

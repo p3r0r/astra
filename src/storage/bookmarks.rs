@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::{Paths, now_secs, read_json, write_json};
 use crate::ipc::Suggestion;
 
-const FILE: &str = "bookmarks.json";
+pub(super) const FILE: &str = "bookmarks.json";
 /// Корень панели закладок, как его называет импорт из Chrome и Firefox. Закладки
 /// без папки (звёздочка) — тоже на панели, прямо на ней.
 const BAR: &str = "Панель закладок";

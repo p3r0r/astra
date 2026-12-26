@@ -1601,6 +1601,7 @@ impl ToUi<'_> {
             | Self::Downloads { .. }
             | Self::DownloadProgress { .. }
             | Self::Adblock(_)
+            | Self::EngineStatus { .. }
             | Self::Blocked { .. }
             | Self::Translate(_)
             | Self::Permissions { .. }

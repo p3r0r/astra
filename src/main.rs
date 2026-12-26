@@ -96,7 +96,16 @@ fn run() -> Result<()> {
     let Some(claimed) = instance::claim(&paths, &urls) else {
         return Ok(());
     };
-    let restored_backup = storage::backup::apply_pending(&paths)?;
+    use storage::backup::RestoreOutcome;
+    let (resume_tabs, backup_notice) = match storage::backup::apply_pending(&paths)? {
+        RestoreOutcome::None => (false, None),
+        RestoreOutcome::Applied => (true, None),
+        RestoreOutcome::RolledBack => (true, Some("Прерванное восстановление отменено. Прежние данные возвращены.")),
+        RestoreOutcome::Failed(err) => {
+            eprintln!("Не удалось восстановить резервную копию: {err:#}");
+            (true, Some("Не удалось восстановить резервную копию. Прежние данные сохранены."))
+        }
+    };
     // До GTK: переменные читают драйвер и процессы WebKit.
     #[cfg(target_os = "linux")]
     let gpu = system::gpu::apply(settings::Settings::load(&paths).gpu, 0);
@@ -109,7 +118,7 @@ fn run() -> Result<()> {
     system::started(&paths);
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
-    let mut app = App::new(&event_loop, paths, &urls, relaunched || restored_backup)?;
+    let mut app = App::new(&event_loop, paths, &urls, relaunched || resume_tabs, backup_notice)?;
     events::spawn_ticker(event_loop.create_proxy());
     #[cfg(target_os = "linux")]
     quit_on_signals(event_loop.create_proxy());

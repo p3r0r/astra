@@ -197,6 +197,8 @@ pub enum UserEvent {
     /// Astra перезапускается и восстанавливает вкладки (issue #17).
     #[cfg_attr(not(windows), allow(dead_code))]
     EngineLost,
+    #[cfg(windows)]
+    EngineUpdateAvailable,
     Tick,
 }
 

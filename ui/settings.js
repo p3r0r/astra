@@ -328,6 +328,7 @@ function createPanels(ax) {
       passwords: ax.passwords.sectionHtml(),
       security: `<h4 id="engineHeading">Движок WebView2</h4><div class="card" id="engineCard">
         <div class="srow"><span class="sl"><b>Статус WebView2</b><small id="engineStatus" aria-live="polite">Проверяем…</small></span><span class="sc"><button class="btn" data-act="engine-check">Проверить</button><button class="btn primary" data-act="engine-restart" hidden>Перезапустить Astra</button></span></div>
+        <div class="srow"><span class="sl"><small>Microsoft Evergreen автоматически устанавливает обновления WebView2. Astra сообщает, когда новая версия готова, и применяет её при следующем запуске.</small></span></div>
         </div>` + ax.adblock.sectionHtml() + ax.perms.sectionHtml(),
       privacy: `<div class="card">
           ${row('Заблокировано запросов', 'Всего по данным блокировщика. Новые запросы инкогнито сюда не попадают.', '<output id="privacyTotal" aria-live="polite">—</output><button class="btn" data-act="privacy-refresh">Обновить</button>')}

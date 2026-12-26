@@ -193,6 +193,9 @@ pub struct App {
     /// Запуск ярлыком приложения без сессии: первое пустое окно браузера закрыть,
     /// когда откроется окно приложения.
     startup_app_only: bool,
+    backup_notice: Option<&'static str>,
+    #[cfg(windows)]
+    engine_update_announced: Option<String>,
     deferred_browser_session: bool,
     events: EventLoopProxy<UserEvent>,
     paths: Paths,
@@ -244,6 +247,7 @@ impl App {
         paths: Paths,
         open: &[String],
         relaunched: bool,
+        backup_notice: Option<&'static str>,
     ) -> Result<Self> {
         let settings = Settings::load(&paths);
         downloads::set_folder(&settings.download_dir);
@@ -390,6 +394,9 @@ impl App {
             next_win: FIRST_WIN + 1,
             pending_windows: Vec::new(),
             startup_app_only,
+            backup_notice,
+            #[cfg(windows)]
+            engine_update_announced: None,
             deferred_browser_session: false,
             events,
             paths,
@@ -592,6 +599,8 @@ impl App {
             UserEvent::Untracked { id, url } => self.load_untracked(id, url),
             UserEvent::Quit => return Ok(Flow::Exit),
             UserEvent::EngineLost => self.on_engine_lost(),
+            #[cfg(windows)]
+            UserEvent::EngineUpdateAvailable => self.engine_status(false),
             UserEvent::TaskProcs {
                 serial,
                 browser,
@@ -664,6 +673,13 @@ impl App {
                 self.push_window_state();
                 self.push_translate_all();
                 self.show_window();
+                if let Some(text) = self.backup_notice.take() {
+                    self.send(&ToUi::Toast { text });
+                }
+                #[cfg(windows)]
+                if !self.win().private && !self.win().is_app() {
+                    self.engine_status(false);
+                }
                 // Тяжёлый режим отрисовки сброшен после вылетов подряд (Linux).
                 if let Some(text) = system::gpu::reset_notice() {
                     self.send(&ToUi::Toast { text });
@@ -3078,6 +3094,10 @@ impl App {
         let (running, installed, restart): (Option<String>, Option<String>, bool) = (None, None, false);
 
         if restart_requested && restart && !self.win().private && !self.win().is_app() {
+            if self.downloads.iter().any(|d| d.status == Status::Active) {
+                self.send(&ToUi::Toast { text: "Дождитесь окончания загрузок перед перезапуском." });
+                return;
+            }
             self.restart = true;
             self.quit = true;
             return;
@@ -3087,6 +3107,16 @@ impl App {
             installed: installed.as_deref(),
             restart,
         });
+        #[cfg(windows)]
+        if restart
+            && self.engine_update_announced != installed
+            && let Some(win) = self.wins.iter().find(|win| win.shown && !win.private && !win.is_app())
+        {
+            windows::send_ui(&win.ui, &ToUi::Toast {
+                text: "Microsoft обновила WebView2. Примените обновление в «Настройки → Безопасность».",
+            });
+            self.engine_update_announced = installed;
+        }
     }
 
     fn backup(&mut self, restore: bool) {
@@ -3497,6 +3527,10 @@ fn build_ui(
     // зарегистрированный — интерфейс создаётся раньше вкладок.
     let builder = downloads::attach(builder, events, false);
     let ui = tab_webview::build_child(builder, window).context("не удалось создать интерфейс")?;
+    #[cfg(windows)]
+    if !private {
+        crate::system::webview2::watch_updates(&ui, events);
+    }
     // Раскладку интерфейс шлёт в своих CSS-пикселях — они должны быть пикселями окна.
     tab_webview::pin_scale(&ui, window.scale_factor());
     tab_webview::fill_window(&ui, full_bounds(window));

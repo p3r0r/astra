@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use super::{Paths, read_json, write_json};
 use crate::tabs::{DOWNLOADS, HISTORY, SETTINGS, TASKS};
 
-const FILE: &str = "session.json";
+pub(super) const FILE: &str = "session.json";
 const MAX_TABS: usize = 500;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
