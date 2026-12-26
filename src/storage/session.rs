@@ -148,10 +148,11 @@ impl Session {
 
     /// Окна с их вкладками: только то, что можно открыть, активная — на месте.
     /// `None` — открывать нечего.
-    fn normalized(mut self) -> Option<Self> {
+    pub(super) fn normalized(mut self) -> Option<Self> {
         let total = self.tabs.len();
         // Окна не сходятся с вкладками (файл старой версии или испорчен) — одно окно.
-        if self.windows.is_empty() || self.windows.iter().map(|w| w.tabs).sum::<usize>() != total {
+        let declared = self.windows.iter().try_fold(0usize, |n, w| n.checked_add(w.tabs));
+        if self.windows.is_empty() || declared != Some(total) {
             let place = self.windows.first().and_then(|w| w.place);
             self.windows = vec![SavedWindow {
                 tabs: total,

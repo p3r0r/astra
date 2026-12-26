@@ -106,11 +106,11 @@ fn is_web(uri: &str) -> bool {
     uri.starts_with("https://") || uri.starts_with("http://")
 }
 
-pub fn install(webview: &WebView, tab: TabId) {
+pub fn install(webview: &WebView, tab: TabId, private: bool) {
     let core = webview.webview();
     let env = webview.environment();
     PAGES.with(|p| p.borrow_mut().insert(tab, Page::default()));
-    if let Err(err) = subscribe(&core, env, tab) {
+    if let Err(err) = subscribe(&core, env, tab, private) {
         eprintln!("блокировка рекламы недоступна во вкладке: {err}");
     }
 }
@@ -119,6 +119,7 @@ fn subscribe(
     core: &ICoreWebView2,
     env: ICoreWebView2Environment,
     tab: TabId,
+    private: bool,
 ) -> windows_core::Result<()> {
     let mut token = 0i64;
     let navigating = NavigationStartingEventHandler::create(Box::new(move |_, args| {
@@ -157,7 +158,7 @@ fn subscribe(
     let requested =
         WebResourceRequestedEventHandler::create(Box::new(move |sender, args| {
             match (sender, args) {
-                (Some(core), Some(args)) => on_request(&core, &env, tab, &args),
+                (Some(core), Some(args)) => on_request(&core, &env, tab, private, &args),
                 _ => Ok(()),
             }
         }));
@@ -246,6 +247,7 @@ fn on_request(
     core: &ICoreWebView2,
     env: &ICoreWebView2Environment,
     tab: TabId,
+    private: bool,
     args: &ICoreWebView2WebResourceRequestedEventArgs,
 ) -> windows_core::Result<()> {
     if !super::active() {
@@ -295,7 +297,7 @@ fn on_request(
         let response = env.CreateWebResourceResponse(None, 403, w!("Blocked"), w!(""))?;
         args.SetResponse(&response)?;
     }
-    super::count(tab);
+    super::count(tab, private, Some((&source, &uri)));
     // Пустая рамка и значок битой картинки на месте рекламы — тоже реклама:
     // странице — какие картинки и фреймы схлопнуть (cosmetic.js).
     if matches!(kind, Kind::Image | Kind::Frame) {

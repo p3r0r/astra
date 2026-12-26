@@ -31,6 +31,15 @@
 
 html,body{margin:0;height:100%;overflow:hidden}
 body{background:var(--bg);color:var(--t1);font:var(--fs)/1.4 var(--font);-webkit-font-smoothing:antialiased;user-select:none;cursor:default;transition:background-color var(--d3),color var(--d3)}
+.command-palette{width:min(580px,calc(100% - 32px));margin:clamp(16px,12vh,110px) auto auto;padding:16px;border:1px solid var(--s3);border-radius:14px;background:var(--s1);color:var(--t1);box-shadow:0 12px 40px #0005}
+.command-palette::backdrop{background:#0005}
+.command-palette form{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.command-palette label{font-weight:600}
+.command-palette input{box-sizing:border-box;width:100%;padding:10px 12px;border:1px solid var(--s3);border-radius:8px;background:var(--bg);color:var(--t1);font:inherit}
+.command-results{max-height:min(350px,48vh);overflow:auto;margin-top:8px}
+.command-results button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:8px 10px;text-align:left;overflow-wrap:anywhere;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit}
+.command-results button:is([data-selected],:hover,:focus-visible){background:var(--s3)}
+.command-results small{flex:none;color:var(--t2)}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:default}
 input,textarea,select{font:inherit;color:inherit}
 /* Значки: целые размеры (16, 18…), а толщина линии — в пикселях экрана (non-scaling-stroke):

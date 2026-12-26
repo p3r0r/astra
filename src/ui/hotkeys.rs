@@ -31,6 +31,7 @@ pub enum Hotkey {
     Forward,
     FocusOmnibox,
     ToggleAi,
+    CommandPalette,
     Find,
     Settings,
     /// Ctrl+H: вкладка истории.
@@ -78,6 +79,7 @@ impl Hotkey {
             "forward" => Self::Forward,
             "focus_omnibox" => Self::FocusOmnibox,
             "toggle_ai" => Self::ToggleAi,
+            "command_palette" => Self::CommandPalette,
             "find" => Self::Find,
             "settings" => Self::Settings,
             "history" => Self::History,
@@ -123,6 +125,7 @@ impl Hotkey {
             Self::Forward => "forward".into(),
             Self::FocusOmnibox => "focus_omnibox".into(),
             Self::ToggleAi => "toggle_ai".into(),
+            Self::CommandPalette => "command_palette".into(),
             Self::Find => "find".into(),
             Self::Settings => "settings".into(),
             Self::History => "history".into(),
@@ -149,6 +152,7 @@ impl Hotkey {
             self,
             Self::FocusOmnibox
                 | Self::ToggleAi
+                | Self::CommandPalette
                 | Self::Find
                 | Self::Settings
                 | Self::History
@@ -230,7 +234,8 @@ impl Hotkey {
             (VK_TAB, true, false, false) => Self::NextTab,
             (VK_TAB, true, true, false) => Self::PrevTab,
             (v, true, false, false) if v == key(b'L') => Self::FocusOmnibox,
-            (v, true, false, false) if v == key(b'K') => Self::ToggleAi,
+            (v, true, false, false) if v == key(b'K') => Self::CommandPalette,
+            (v, true, true, false) if v == key(b'K') => Self::ToggleAi,
             (v, true, false, false) if v == key(b'F') => Self::Find,
             (v, true, false, false) if v == key(b'R') => Self::Reload,
             (VK_F5, false, false, false) => Self::Reload,

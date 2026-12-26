@@ -15,6 +15,8 @@ pub enum Pick {
     OpenCsv,
     /// Куда сохранить файл CSV.
     SaveCsv,
+    OpenJson,
+    SaveJson,
 }
 
 /// Окно выбора поверх окна браузера `owner`. `start` — с какой папки начать,
@@ -46,22 +48,23 @@ pub fn pick(
     // строки живут до конца вызовов, PWSTR результата освобождаем CoTaskMemFree.
     unsafe {
         let dialog: IFileDialog = match what {
-            Pick::SaveCsv => CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?,
+            Pick::SaveCsv | Pick::SaveJson => CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?,
             _ => CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?,
         };
         let mut options = dialog.GetOptions().ok()? | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST;
         match what {
             Pick::Folder => options |= FOS_PICKFOLDERS,
-            Pick::SaveCsv => options |= FOS_OVERWRITEPROMPT,
-            Pick::OpenCsv => {}
+            Pick::SaveCsv | Pick::SaveJson => options |= FOS_OVERWRITEPROMPT,
+            Pick::OpenCsv | Pick::OpenJson => {}
         }
         dialog.SetOptions(options).ok()?;
         let _ = dialog.SetTitle(&HSTRING::from(title));
         if what != Pick::Folder {
+            let json = matches!(what, Pick::OpenJson | Pick::SaveJson);
             let filters = [
                 COMDLG_FILTERSPEC {
-                    pszName: w!("Файлы CSV"),
-                    pszSpec: w!("*.csv"),
+                    pszName: if json { w!("Резервные копии JSON") } else { w!("Файлы CSV") },
+                    pszSpec: if json { w!("*.json") } else { w!("*.csv") },
                 },
                 COMDLG_FILTERSPEC {
                     pszName: w!("Все файлы"),
@@ -69,7 +72,7 @@ pub fn pick(
                 },
             ];
             let _ = dialog.SetFileTypes(&filters);
-            let _ = dialog.SetDefaultExtension(w!("csv"));
+            let _ = dialog.SetDefaultExtension(if json { w!("json") } else { w!("csv") });
         }
         if let Some(name) = name {
             let _ = dialog.SetFileName(&HSTRING::from(name));
@@ -106,13 +109,13 @@ pub fn pick(
 
     let action = match what {
         Pick::Folder => gtk::FileChooserAction::SelectFolder,
-        Pick::OpenCsv => gtk::FileChooserAction::Open,
-        Pick::SaveCsv => gtk::FileChooserAction::Save,
+        Pick::OpenCsv | Pick::OpenJson => gtk::FileChooserAction::Open,
+        Pick::SaveCsv | Pick::SaveJson => gtk::FileChooserAction::Save,
     };
     let accept = match what {
         Pick::Folder => "Выбрать",
-        Pick::OpenCsv => "Открыть",
-        Pick::SaveCsv => "Сохранить",
+        Pick::OpenCsv | Pick::OpenJson => "Открыть",
+        Pick::SaveCsv | Pick::SaveJson => "Сохранить",
     };
     let dialog = gtk::FileChooserDialog::with_buttons(
         Some(title),
@@ -127,9 +130,10 @@ pub fn pick(
     dialog.set_do_overwrite_confirmation(true);
     if what != Pick::Folder {
         let csv = gtk::FileFilter::new();
-        csv.set_name(Some("Файлы CSV"));
-        csv.add_pattern("*.csv");
-        csv.add_pattern("*.CSV");
+        let json = matches!(what, Pick::OpenJson | Pick::SaveJson);
+        csv.set_name(Some(if json { "Резервные копии JSON" } else { "Файлы CSV" }));
+        csv.add_pattern(if json { "*.json" } else { "*.csv" });
+        csv.add_pattern(if json { "*.JSON" } else { "*.CSV" });
         dialog.add_filter(csv);
         let all = gtk::FileFilter::new();
         all.set_name(Some("Все файлы"));

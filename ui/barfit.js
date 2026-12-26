@@ -157,7 +157,7 @@ function createBarFit(ax) {
     dlBtn: { t: 'Загрузки', k: 'Ctrl+J' },
     extensionsBtn: { t: 'Расширения' },
     netBtn: { t: 'Прокси', check: (el) => el.getAttribute('aria-pressed') === 'true' },
-    aiBtn: { t: 'AI Mode', k: 'Ctrl+K', check: (el) => el.classList.contains('on') },
+    aiBtn: { t: 'AI Mode', k: 'Ctrl+Shift+K', check: (el) => el.classList.contains('on') },
     setBtn: { t: 'Настройки', k: 'Ctrl+,' },
   };
   function picture(el) {

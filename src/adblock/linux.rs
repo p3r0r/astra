@@ -167,7 +167,7 @@ pub fn prepare(dir: &Path) {
     DIR.with(|d| *d.borrow_mut() = dir.to_path_buf());
 }
 
-pub fn install(webview: &WebView, tab: TabId) {
+pub fn install(webview: &WebView, tab: TabId, private: bool) {
     let view = webview.webview();
     VIEWS.with(|v| {
         let mut views = v.borrow_mut();
@@ -190,7 +190,7 @@ pub fn install(webview: &WebView, tab: TabId) {
             return false;
         }
         if super::active() {
-            super::count(tab);
+            super::count(tab, private, None);
             // Отладочная сборка: проверка на Linux в CI (.github/linux-gui/adblock.sh).
             #[cfg(debug_assertions)]
             eprintln!("блокировка рекламы: заблокировано во вкладке {tab}");

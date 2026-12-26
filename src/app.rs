@@ -949,6 +949,16 @@ impl App {
             UiCmd::SplitSwap { id } => self.split_swap(id),
             UiCmd::SplitRatio { ratio, done } => self.split_ratio(ratio, done),
             UiCmd::Import { browser } => self.start_import(browser),
+            UiCmd::ExportBackup => self.backup(false),
+            UiCmd::RestoreBackup => self.backup(true),
+            UiCmd::PrivacySnapshot => {
+                if !self.win().private {
+                    let (total, sites) = crate::adblock::privacy_snapshot();
+                    self.send(&ToUi::PrivacySnapshot { total, sites: &sites });
+                }
+            }
+            UiCmd::EngineStatus => self.engine_status(false),
+            UiCmd::RestartForEngine => self.engine_status(true),
             UiCmd::Install => {
                 let events = self.events.clone();
                 std::thread::spawn(move || {
@@ -3061,6 +3071,64 @@ impl App {
 
     // ---------- сохранение ----------
 
+    fn engine_status(&mut self, restart_requested: bool) {
+        #[cfg(windows)]
+        let (running, installed, restart) = crate::system::webview2::versions(&self.win().ui);
+        #[cfg(not(windows))]
+        let (running, installed, restart): (Option<String>, Option<String>, bool) = (None, None, false);
+
+        if restart_requested && restart && !self.win().private && !self.win().is_app() {
+            self.restart = true;
+            self.quit = true;
+            return;
+        }
+        self.send(&ToUi::EngineStatus {
+            running: running.as_deref(),
+            installed: installed.as_deref(),
+            restart,
+        });
+    }
+
+    fn backup(&mut self, restore: bool) {
+        use crate::storage::backup::Backup;
+        use crate::system::dialog::{self, Pick};
+        if self.win().private || self.win().is_app() {
+            return;
+        }
+        let (kind, title, name) = if restore {
+            (Pick::OpenJson, "Восстановить копию Astra и перезапустить", None)
+        } else {
+            (Pick::SaveJson, "Сохранить резервную копию Astra", Some("astra-backup.json"))
+        };
+        let Some(path) = dialog::pick(&self.win().window, kind, title, None, name) else {
+            return;
+        };
+        let snapshot = Backup::new(self.settings.clone(), self.bookmarks.items(), self.session_snapshot());
+        let result = if restore {
+            Backup::read(&path).and_then(|backup| {
+                snapshot.export(&self.paths.root.join("before-restore.json"))?;
+                backup.stage(&self.paths)
+            })
+        } else {
+            (|| -> Result<()> {
+                let parent = path.parent().context("У файла нет папки")?;
+                anyhow::ensure!(!parent.canonicalize()?.starts_with(self.paths.root.canonicalize()?),
+                    "Выберите папку вне профиля Astra");
+                anyhow::ensure!(path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("json")),
+                    "Сохраните копию с расширением .json");
+                snapshot.export(&path)
+            })()
+        };
+        if let Err(err) = result {
+            self.toast_error(&err);
+        } else if restore {
+            self.restart = true;
+            self.quit = true;
+        } else {
+            self.send(&ToUi::Toast { text: "Резервная копия сохранена" });
+        }
+    }
+
     fn save_session(&mut self) {
         // Открыты только окна инкогнито или приложений: обычную сессию не трогаем —
         // иначе запуск ярлыка приложения затёр бы вкладки браузера.
@@ -3072,6 +3140,13 @@ impl App {
             self.session_dirty = false;
             return;
         }
+        match self.session_snapshot().save(&self.paths) {
+            Ok(()) => self.session_dirty = false,
+            Err(err) => eprintln!("сессия не сохранена: {err:#}"),
+        }
+    }
+
+    fn session_snapshot(&self) -> Session {
         let mut session = Session::default();
         for (win, tabs) in self.session_windows() {
             let start = session.tabs.len();
@@ -3132,10 +3207,7 @@ impl App {
                 app: None,
             });
         }
-        match session.save(&self.paths) {
-            Ok(()) => self.session_dirty = false,
-            Err(err) => eprintln!("сессия не сохранена: {err:#}"),
-        }
+        session
     }
 
     /// Сохраняет всё на диск. Повторный вызов (после `LoopDestroyed`) ничего не делает.

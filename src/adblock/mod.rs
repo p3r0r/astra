@@ -139,7 +139,17 @@ pub struct View<'a> {
 struct Saved {
     checked: u64,
     total: u64,
+    blocked_sites: Vec<BlockedSite>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BlockedSite {
+    site: String,
+    destination: String,
+    count: u64,
+}
+
+const RECENT_SITES: usize = 64;
 
 // ---------- горячее состояние: его читают обработчики запросов ----------
 
@@ -153,6 +163,7 @@ struct Hot {
     /// Заблокировано на нынешней странице вкладки.
     counts: HashMap<TabId, u32>,
     total: u64,
+    blocked_sites: Vec<BlockedSite>,
     events: Option<EventLoopProxy<UserEvent>>,
     /// Событие `Counted` уже в очереди: второе не нужно.
     pending: bool,
@@ -189,13 +200,62 @@ pub fn blocked(tab: TabId) -> u32 {
 }
 
 /// Ещё один запрос вкладки заблокирован.
-fn count(tab: TabId) {
+fn count(tab: TabId, private: bool, request: Option<(&str, &str)>) {
     HOT.with(|h| {
         let mut h = h.borrow_mut();
-        *h.counts.entry(tab).or_insert(0) += 1;
-        h.total += 1;
+        let count = h.counts.entry(tab).or_insert(0);
+        *count = count.saturating_add(1);
+        if !private {
+            h.total = h.total.saturating_add(1);
+            if let Some((site, destination)) = request {
+                record_site(&mut h.blocked_sites, site, destination);
+            }
+        }
         notify(&mut h);
     });
+}
+
+fn record_site(rows: &mut Vec<BlockedSite>, source: &str, request: &str) {
+    let (Ok(site), Ok(destination)) = (url::Url::parse(source), url::Url::parse(request)) else {
+        return;
+    };
+    let (Some(site), Some(destination)) = (site.host_str(), destination.host_str()) else {
+        return;
+    };
+    if site.eq_ignore_ascii_case(destination) || site.len() > 253 || destination.len() > 253 {
+        return;
+    }
+    let row = if let Some(i) = rows.iter().position(|row| row.site == site && row.destination == destination) {
+        let mut row = rows.remove(i);
+        row.count = row.count.saturating_add(1);
+        row
+    } else {
+        BlockedSite { site: site.into(), destination: destination.into(), count: 1 }
+    };
+    rows.insert(0, row);
+    rows.truncate(RECENT_SITES);
+}
+
+#[cfg(test)]
+#[test]
+fn privacy_records_only_hosts_and_excludes_private_tabs() {
+    HOT.with(|h| *h.borrow_mut() = Hot::default());
+    count(1, false, Some(("https://example.com/a?secret", "https://tracker.test/p?secret")));
+    count(1, false, Some(("https://example.com/b", "https://tracker.test/q")));
+    count(2, true, Some(("https://private.test/", "https://tracker.test/")));
+    let (total, sites) = privacy_snapshot();
+    assert_eq!(total, 2);
+    assert_eq!(blocked(2), 1);
+    assert_eq!(sites.len(), 1);
+    assert_eq!((&*sites[0].site, &*sites[0].destination, sites[0].count), ("example.com", "tracker.test", 2));
+    HOT.with(|h| *h.borrow_mut() = Hot::default());
+}
+
+pub fn privacy_snapshot() -> (u64, Vec<BlockedSite>) {
+    HOT.with(|h| {
+        let h = h.borrow();
+        (h.total, h.blocked_sites.clone())
+    })
 }
 
 /// Во вкладке началась новая страница: её счёт — с нуля.
@@ -226,13 +286,13 @@ pub fn forget(tab: TabId) {
 }
 
 /// Подключает блокировку к webview вкладки. Звать сразу после сборки, до загрузки.
-pub fn install(webview: &wry::WebView, tab: TabId) {
+pub fn install(webview: &wry::WebView, tab: TabId, private: bool) {
     #[cfg(windows)]
-    windows::install(webview, tab);
+    windows::install(webview, tab, private);
     #[cfg(target_os = "linux")]
-    linux::install(webview, tab);
+    linux::install(webview, tab, private);
     #[cfg(not(any(windows, target_os = "linux")))]
-    let _ = (webview, tab);
+    let _ = (webview, tab, private);
 }
 
 // ---------- списки, сборка, обновления: живёт в App ----------
@@ -264,6 +324,7 @@ impl Manager {
             h.enabled = prefs.enabled;
             h.sites = prefs.sites.clone();
             h.total = saved.total;
+            h.blocked_sites = saved.blocked_sites.iter().take(RECENT_SITES).cloned().collect();
             h.events = Some(events.clone());
         });
         #[cfg(target_os = "linux")]
@@ -482,10 +543,12 @@ impl Manager {
         if !std::mem::take(&mut self.dirty) {
             return;
         }
+        self.saved.blocked_sites = HOT.with(|h| h.borrow().blocked_sites.clone());
         let result = crate::storage::private_dir(&self.dir)
             .map_err(anyhow::Error::from)
             .and_then(|()| crate::storage::write_json(&self.dir.join(STATE), &self.saved));
         if let Err(err) = result {
+            self.dirty = true;
             eprintln!("блокировка рекламы: счётчик не сохранён: {err:#}");
         }
     }
@@ -908,12 +971,12 @@ mod tests {
     fn page_counters() {
         let tab = 9_000_001;
         assert_eq!(blocked(tab), 0);
-        count(tab);
-        count(tab);
+        count(tab, false, None);
+        count(tab, false, None);
         assert_eq!(blocked(tab), 2);
         reset(tab);
         assert_eq!(blocked(tab), 0);
-        count(tab);
+        count(tab, false, None);
         forget(tab);
         assert_eq!(blocked(tab), 0);
     }

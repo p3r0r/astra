@@ -45,6 +45,10 @@ pub struct Bookmarks {
 }
 
 impl Bookmarks {
+    pub(super) fn from_items(items: Vec<Bookmark>) -> Self {
+        Self { items }
+    }
+
     pub fn load(paths: &Paths) -> Self {
         Self {
             items: read_json(&paths.root.join(FILE)).unwrap_or_default(),

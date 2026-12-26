@@ -707,6 +707,11 @@ pub enum UiCmd {
     },
     /// Установить в систему и зарегистрировать как браузер.
     Install,
+    ExportBackup,
+    RestoreBackup,
+    PrivacySnapshot,
+    EngineStatus,
+    RestartForEngine,
     /// Открыть «Приложения по умолчанию» в параметрах Windows.
     OpenDefaultApps,
     /// Загрузки: интерфейс знает только номер, путь к файлу хранит Rust.
@@ -1419,6 +1424,15 @@ pub enum ToUi<'a> {
     },
     /// Блокировка рекламы: настройки, списки, счётчик за всё время.
     Adblock(crate::adblock::View<'a>),
+    PrivacySnapshot {
+        total: u64,
+        sites: &'a [crate::adblock::BlockedSite],
+    },
+    EngineStatus {
+        running: Option<&'a str>,
+        installed: Option<&'a str>,
+        restart: bool,
+    },
     /// Заблокировано на странице вкладки (и всего).
     Blocked {
         id: u64,

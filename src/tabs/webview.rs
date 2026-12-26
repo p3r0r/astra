@@ -350,7 +350,7 @@ fn tab_builder<'a>(
 fn finish_tab(webview: &WebView, events: &EventLoopProxy<UserEvent>, spec: TabSpec<'_>) {
     let id = spec.id;
     super::local_net::install(webview);
-    crate::adblock::install(webview, id);
+    crate::adblock::install(webview, id, spec.private);
     hotkeys::install_tab(webview, events.clone());
     super::popups::install(webview);
     super::external::install(webview, id, events.clone());

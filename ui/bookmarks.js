@@ -640,6 +640,7 @@ function createBookmarks(ax) {
       render();
     },
     count: () => items.length,
+    items: () => items,
     isOpen,
     close,
   };

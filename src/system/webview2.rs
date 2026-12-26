@@ -50,6 +50,24 @@ impl fmt::Display for Shown {
 }
 
 /// Человек уже видел окно об этой ошибке (см. [`Shown`]).
+pub fn versions(webview: &wry::WebView) -> (Option<String>, Option<String>, bool) {
+    use wry::WebViewExtWindows;
+    use webview2_com::Microsoft::Web::WebView2::Win32::CompareBrowserVersions;
+    use windows::core::{HSTRING, PWSTR};
+
+    let mut raw = PWSTR::null();
+    let running = unsafe { webview.environment().BrowserVersionString(&mut raw) }
+        .ok()
+        .map(|()| webview2_com::take_pwstr(raw));
+    let installed = wry::webview_version().ok();
+    let restart = running.as_ref().zip(installed.as_ref()).is_some_and(|(current, next)| {
+        let mut order = 0;
+        unsafe { CompareBrowserVersions(&HSTRING::from(current), &HSTRING::from(next), &mut order) }
+            .is_ok() && order < 0
+    });
+    (running, installed, restart)
+}
+
 pub fn shown(err: &anyhow::Error) -> bool {
     err.downcast_ref::<Shown>().is_some()
 }

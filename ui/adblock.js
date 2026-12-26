@@ -203,6 +203,11 @@ function createAdblock(ax) {
       : V.error ? `${lists ? `${lists} · ` : ''}${V.error}`
       : `${lists || 'Загружаются…'} · ${when(V.checked)}`;
     $('#abUpd', sheet).disabled = !!V.checking;
+    const filterCheck = $('#privacyFilterCheck', sheet);
+    if (filterCheck) {
+      filterCheck.textContent = V.checking ? 'Проверяем…'
+        : V.checked ? when(V.checked) : 'Успешных проверок пока нет';
+    }
     const sites = Array.isArray(V.sites) ? V.sites : [];
     $('#abSites', sheet).innerHTML = sites.map((s) => `<div class="srow"><span class="sl"><b>${esc(s)}</b></span>
       <span class="sc"><button class="ib sm" data-ab-forget="${esc(s)}" title="Снова блокировать рекламу">${icon('x')}</button></span></div>`).join('');

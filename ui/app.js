@@ -1900,7 +1900,7 @@
     const open = S.aiOpen;
     $('#aiBtn').classList.toggle('on', open);
     $('#aiBtn').setAttribute('aria-expanded', String(open));
-    $('#aiBtn').title = open ? 'Закрыть Google AI Mode (Ctrl+K)' : 'Открыть Google AI Mode (Ctrl+K)';
+    $('#aiBtn').title = open ? 'Закрыть Google AI Mode (Ctrl+Shift+K)' : 'Открыть Google AI Mode (Ctrl+Shift+K)';
     if (open === aiShown) { googleReady(); return; }
     aiShown = open;
     clearTimeout(aiTimer);
@@ -2028,7 +2028,7 @@
     if (mod && c === 'KeyW') return 'close_tab';
     if (mod && c === 'Tab') return e.shiftKey ? 'prev_tab' : 'next_tab';
     if (mod && c === 'KeyL') return 'focus_omnibox';
-    if (mod && c === 'KeyK') return 'toggle_ai';
+    if (mod && c === 'KeyK') return e.shiftKey ? 'toggle_ai' : 'command_palette';
     if (mod && c === 'KeyF') return 'find';
     if (mod && c === 'KeyD') return 'bookmark';
     if (mod && e.shiftKey && c === 'KeyB') return 'bookmarks_bar';
@@ -2056,6 +2056,7 @@
   document.addEventListener('keydown', (e) => {
     if (extensionPrompt.open) return;
     const a = keyAction(e);
+    if (palette.open && a !== 'command_palette') return;
     if (a) {
       if (overlayReasons.has('onb') && a !== 'reload') { e.preventDefault(); return; }
       e.preventDefault();
@@ -2075,6 +2076,7 @@
     switch (a) {
       case 'focus_omnibox': if (mode === 'find') exitFind(); revealSide(); inp.focus(); inp.select(); break;
       case 'toggle_ai': toggleAi(); break;
+      case 'command_palette': togglePalette(); break;
       // На вкладке истории Ctrl+F ищет в самой истории.
       case 'find':
         if (isHistory(activeTab())) hist.focus();
@@ -2121,6 +2123,7 @@
   // Кнопка, Ctrl+, и #settings:раздел: вкладка настроек одна. Rust переходит на неё
   // или открывает рядом с активной, а раздел покажем, когда она станет активной.
   let wantSection = null;
+  let wantSettingsQuery = null;
   function openSettings(section) {
     pw.close();
     if (isSettings(activeTab())) { panels.open(section); return; }
@@ -2135,10 +2138,116 @@
     if (isSettings(activeTab())) {
       panels.open(wantSection);
       wantSection = null;
+      if (wantSettingsQuery !== null) {
+        panels.search(wantSettingsQuery);
+        wantSettingsQuery = null;
+      }
     } else {
       panels.hide();
     }
   }
+
+  const palette = document.createElement('dialog');
+  palette.className = 'command-palette';
+  palette.setAttribute('aria-label', 'Палитра команд');
+  palette.innerHTML = `<form method="dialog"><label for="commandQuery">Палитра команд</label>
+    <button class="btn" aria-label="Закрыть">Esc</button></form>
+    <input id="commandQuery" type="search" placeholder="Вкладка, закладка, настройка или команда…" autocomplete="off">
+    <div class="command-results"></div>`;
+  app.append(palette);
+  const commandQuery = $('#commandQuery', palette);
+  const commandResults = $('.command-results', palette);
+  let commandRows = [];
+  let commandIndex = 0;
+
+  function togglePalette() {
+    if (palette.open) { palette.close(); return; }
+    if (covering()) return;
+    commandQuery.value = '';
+    palette.showModal();
+    setOverlay('commands', true);
+    renderCommands();
+    commandQuery.focus();
+  }
+
+  function renderCommands() {
+    const q = commandQuery.value.trim();
+    const words = q.toLowerCase().split(/\s+/);
+    const matches = (label, detail) => words.every((word) => `${label} ${detail}`.toLowerCase().includes(word));
+    const commands = [
+      ['Новая вкладка', () => hotkey('new_tab')],
+      ['Новое окно', () => hotkey('new_window')],
+      ['Вернуть закрытую вкладку', () => hotkey('restore_tab')],
+      ['История', () => openHistory()],
+      ['Загрузки', () => openDownloads()],
+      ['Google AI Mode · Панель ИИ', () => toggleAi()],
+      ['Диспетчер задач', () => hotkey('task_manager')],
+    ];
+    const rows = commands.filter(([name]) => matches(name, 'Команда'))
+      .map(([name, run]) => [name, 'Команда', run]);
+    if (q) {
+      rows.unshift([`Найти настройку: ${q}`, 'Настройки', () => {
+        if (isSettings(activeTab())) panels.search(q);
+        else { wantSettingsQuery = q; openSettings(); }
+      }]);
+    }
+    for (const section of panels.sections) {
+      if (matches(section.title, section.desc)) rows.push([section.title, 'Настройки', () => openSettings(section.id)]);
+    }
+    const content = [];
+    for (const tab of S.tabs) {
+      const name = tab.title || tab.url || 'Новая вкладка';
+      if (matches(name, tab.url || '')) content.push([name, 'Вкладка', () => send({ cmd: 'activate_tab', id: tab.id })]);
+      if (content.length >= 8) break;
+    }
+    let bookmarks = 0;
+    for (const item of INCOGNITO ? [] : bm.items()) {
+      const name = item.title || item.url;
+      if (!matches(name, `${item.url} ${item.folder || ''}`)) continue;
+      content.push([name, 'Закладка', () => send({ cmd: 'bookmark_open', url: item.url, how: 'tab' })]);
+      if (++bookmarks >= 6) break;
+    }
+    commandRows = q ? [...rows.slice(0, 1), ...content, ...rows.slice(1)] : [...rows.slice(0, 4), ...content, ...rows.slice(4)];
+    commandIndex = 0;
+    commandResults.replaceChildren(...commandRows.map(([name, type], i) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.command = i;
+      button.textContent = name;
+      const detail = document.createElement('small');
+      detail.textContent = type;
+      button.append(detail);
+      button.toggleAttribute('data-selected', i === commandIndex);
+      return button;
+    }));
+  }
+
+  function runCommand(index) {
+    const row = commandRows[index];
+    if (!row) return;
+    palette.close();
+    setOverlay('commands', false);
+    row[2]();
+  }
+  palette.addEventListener('close', () => {
+    if (!palette.open && overlayReasons.has('commands')) setOverlay('commands', false);
+  });
+  commandQuery.addEventListener('input', renderCommands);
+  commandResults.addEventListener('click', (e) => {
+    const button = e.target.closest('[data-command]');
+    if (button) runCommand(Number(button.dataset.command));
+  });
+  commandQuery.addEventListener('keydown', (e) => {
+    if (e.isComposing || !commandRows.length) return;
+    if (e.key === 'Enter') { e.preventDefault(); runCommand(commandIndex); return; }
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    commandResults.children[commandIndex].removeAttribute('data-selected');
+    commandIndex = (commandIndex + (e.key === 'ArrowUp' ? -1 : 1) + commandRows.length) % commandRows.length;
+    const selected = commandResults.children[commandIndex];
+    selected.setAttribute('data-selected', '');
+    selected.scrollIntoView({ block: 'nearest' });
+  });
 
   // ---------- вкладка истории ----------
   // Ctrl+H, ссылка на новой вкладке, кнопка в настройках и #history[:запрос]: вкладка
@@ -2411,6 +2520,24 @@
     password_sources(m) { pw.onSources(m); },
     adblock(m) { ab.onState(m); },
     blocked(m) { ab.onBlocked(m); },
+    privacy_snapshot(m) {
+      const total = $('#privacyTotal');
+      const sites = $('#privacySites');
+      if (!total || !sites) return;
+      total.textContent = Number(m.total).toLocaleString('ru');
+      sites.innerHTML = m.sites.length ? m.sites.map((row) =>
+        `<div class="srow"><span class="sl"><b>${esc(row.site)}</b><small>${esc(row.destination)}</small></span><output>${Number(row.count).toLocaleString('ru')}</output></div>`
+      ).join('') : '<div class="srow">Пока нет записей</div>';
+    },
+    engine_status(m) {
+      const status = $('#engineStatus');
+      if (!status) return;
+      status.textContent = `Запущен: ${m.running || 'не определён'}. Установлен: ${m.installed || 'не определён'}. ${
+        m.restart ? 'Новая версия установлена. Для её применения нужен перезапуск.'
+          : m.running && m.installed && m.running === m.installed ? 'Установленная версия уже используется.'
+          : 'Обновление не подтверждено.'}`;
+      $('[data-act=engine-restart]').hidden = !m.restart;
+    },
     zoom(m) { zm.onZoom(m); },
     wallpaper(m) { panels.onWallpaper(m); },
     history(m) { hist.onPage(m); },

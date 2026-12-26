@@ -82,10 +82,6 @@ fn run() -> Result<()> {
         .collect();
 
     let paths = storage::Paths::resolve()?;
-    // До GTK и до первых потоков: переменные читают драйвер и процессы WebKit.
-    // Тяжёлый режим, с которым Astra раз за разом падает, уступает «Авто».
-    #[cfg(target_os = "linux")]
-    let gpu = system::gpu::apply(settings::Settings::load(&paths).gpu, 0);
     // Профиль уже открывала более новая версия: адреса — ей, а профиль не трогаем.
     // `AXIOM_NO_HANDOFF` — для сборки из исходников на профиле, который уже открывала
     // установленная бета: проверить свою сборку, а не отдать запуск бете.
@@ -100,6 +96,10 @@ fn run() -> Result<()> {
     let Some(claimed) = instance::claim(&paths, &urls) else {
         return Ok(());
     };
+    let restored_backup = storage::backup::apply_pending(&paths)?;
+    // До GTK: переменные читают драйвер и процессы WebKit.
+    #[cfg(target_os = "linux")]
+    let gpu = system::gpu::apply(settings::Settings::load(&paths).gpu, 0);
     ui::wallpaper::start(&paths.root);
     #[cfg(target_os = "linux")]
     gpu.announce(&paths);
@@ -109,7 +109,7 @@ fn run() -> Result<()> {
     system::started(&paths);
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
-    let mut app = App::new(&event_loop, paths, &urls, relaunched)?;
+    let mut app = App::new(&event_loop, paths, &urls, relaunched || restored_backup)?;
     events::spawn_ticker(event_loop.create_proxy());
     #[cfg(target_os = "linux")]
     quit_on_signals(event_loop.create_proxy());

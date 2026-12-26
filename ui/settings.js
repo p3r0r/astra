@@ -127,6 +127,7 @@ function createPanels(ax) {
     { id: 'data', icon: 'database', title: 'Данные', desc: 'Закладки и история из Chrome, Edge, Firefox и других браузеров.' },
     { id: 'extensions', icon: 'puzzle', title: 'Расширения', desc: 'Установка и управление расширениями Chrome и Firefox.' },
     { id: 'security', icon: 'shield', title: 'Безопасность', desc: 'Блокировка рекламы и что сайтам можно: микрофон, камера, место, уведомления и запуск приложений.' },
+    { id: 'privacy', icon: 'shield', title: 'Центр приватности', desc: 'Блокировки, сайты и подключения Astra.' },
     { id: 'system', icon: 'monitor', title: 'Система', desc: 'Установка и браузер по умолчанию.' },
     { id: 'keys', icon: 'keyboard', title: 'Клавиши', desc: 'Привычные сочетания плюс пара своих.' },
   ];
@@ -138,7 +139,7 @@ function createPanels(ax) {
   const KEYS = [
     ['Ctrl T', 'Новая вкладка'], ['Ctrl W', 'Закрыть вкладку'], ['Ctrl Shift T', 'Вернуть закрытую'],
     ['Ctrl Tab', 'Следующая вкладка'], ['Ctrl 1…9', 'Вкладка по номеру'], ['Ctrl Alt ← →', 'Соседнее рабочее пространство'], ['Ctrl L', 'Адресная строка'],
-    ['Ctrl K', 'Панель ИИ'], ['Ctrl Enter', 'Спросить ИИ из адресной строки'], ['Alt Enter', 'Открыть в новой вкладке'],
+    ['Ctrl K', 'Палитра команд'], ['Ctrl Shift K', 'Панель ИИ'], ['Ctrl Enter', 'Спросить ИИ из адресной строки'], ['Alt Enter', 'Открыть в новой вкладке'],
     ['Ctrl D', 'Закладка'], ['Ctrl H', 'История'], ['Ctrl J', 'Загрузки'], ['Ctrl F', 'Найти на странице'], ['F5', 'Обновить'], ['Alt ← →', 'Назад, вперёд'], ['Ctrl ,', 'Настройки'],
     ['Ctrl Shift R', 'Обновить без кэша'], ['Ctrl + −', 'Масштаб'], ['Ctrl 0', 'Обычный масштаб'], ['Ctrl M', 'Выключить звук вкладки'],
     ['Колесо', 'Громкость вкладки — над её значком звука'],
@@ -282,7 +283,7 @@ function createPanels(ax) {
         </div>
         <h4>Элементы</h4><div class="card">
           ${row('Кнопки навигации', 'Назад, вперёд, обновить', toggle('data-key', 'showNav'))}
-          ${row('Кнопка ИИ', 'Панель открывается и по Ctrl+K', toggle('data-key', 'showAiBtn'))}
+          ${row('Кнопка ИИ', 'Панель открывается и по Ctrl+Shift+K', toggle('data-key', 'showAiBtn'))}
           ${row('Панель закладок', 'Под адресной строкой, видна, когда есть закладки. Ctrl+Shift+B', toggle('data-key', 'bookmarksBar'), 'data-kw="закладки избранное bookmarks панель закладок"')}
           ${row('Островок', 'Чёлка сверху: видео на других вкладках и загрузки. Выключите — чёлки не будет совсем', toggle('data-key', 'island'), 'id="islRow" data-kw="островок чёлка челка вырез dynamic island notch"')}
           ${row('Строго по центру', 'В одну строку при выключенной настройке островок стоит сразу за «+» и скрывается, если там мало места', toggle('data-key', 'islandCenter'), 'id="islCenterRow" data-kw="островок чёлка по центру середина центр посередине сдвигается двигается"')}
@@ -325,7 +326,18 @@ function createPanels(ax) {
         <div class="note">${icon('sparkles')}<span>Панель открывает Google AI Mode. Вопросы вводятся в поле Google, доступность режима определяет Google.</span></div>`,
       translate: ax.translate.sectionHtml(),
       passwords: ax.passwords.sectionHtml(),
-      security: ax.adblock.sectionHtml() + ax.perms.sectionHtml(),
+      security: `<h4 id="engineHeading">Движок WebView2</h4><div class="card" id="engineCard">
+        <div class="srow"><span class="sl"><b>Статус WebView2</b><small id="engineStatus" aria-live="polite">Проверяем…</small></span><span class="sc"><button class="btn" data-act="engine-check">Проверить</button><button class="btn primary" data-act="engine-restart" hidden>Перезапустить Astra</button></span></div>
+        </div>` + ax.adblock.sectionHtml() + ax.perms.sectionHtml(),
+      privacy: `<div class="card">
+          ${row('Заблокировано запросов', 'Всего по данным блокировщика. Новые запросы инкогнито сюда не попадают.', '<output id="privacyTotal" aria-live="polite">—</output><button class="btn" data-act="privacy-refresh">Обновить</button>')}
+          <div class="srow"><span class="sl"><b>Сайты и заблокированные сторонние домены</b><small>До 64 последних пар на Windows: только имена хостов, без адресов страниц и параметров. Данные хранятся локально. Разрешённые запросы здесь не показаны.</small></span></div>
+          <div id="privacySites"></div>
+        </div><h4>Подключения самого браузера</h4><div class="card">
+          ${row('Списки блокировки', 'При включённом обновлении Astra периодически обращается к серверам EasyList и RuAdList.', '<output id="privacyFilterCheck" aria-live="polite"></output>')}
+          ${row('Поиск и перевод', 'Подсказки отправляют набранный текст при включённой настройке. Перевод и Google AI Mode обращаются к Google при использовании.', '')}
+          ${row('WebView2 и SmartScreen', 'Движок может обращаться к Microsoft для проверки репутации и обновлений. Astra не видит полный журнал подключений WebView2.', '')}
+        </div>`,
       extensions: `
         <div class="card" id="extUnavailable" hidden><div class="srow">Магазин расширений доступен в Astra для Windows.</div></div>
         <div id="extWindows" hidden>
@@ -375,6 +387,7 @@ function createPanels(ax) {
         <div class="card">
           ${row('История', 'Все страницы, которые вы открывали, с поиском и удалением. Из неё берутся подсказки адресной строки и плитки новой вкладки<span id="histExt"></span>', '<button class="btn" data-act="history">Открыть историю</button>', 'data-kw="история посещений журнал удалить очистить ctrl+h"')}
           ${row('Загрузки', 'Все скачанные файлы с поиском: открыть, показать в папке, скачать заново, убрать из списка или удалить в корзину', '<button class="btn" data-act="downloads">Открыть загрузки</button>', 'data-kw="загрузки скачанные файлы скачивания download корзина удалить ctrl+j"')}
+          ${row('Локальная резервная копия', 'Настройки, закладки и обычные вкладки в одном JSON. Без паролей, куки и истории. Файл содержит адреса вкладок и закладок.', '<span class="inline"><button class="btn" data-act="backup-export">Экспорт…</button><button class="btn" data-act="backup-restore">Восстановить…</button></span>')}
           <div class="srow" id="dlDirRow" data-kw="папка загрузок куда сохранять скачивать скачивание загрузки путь download folder сменить изменить"><span class="sl"><b>Папка загрузок</b><small id="dlDirNote"></small></span><span class="sc"><button class="btn ghost" data-act="dl-dir-reset" id="dlDirReset" hidden>Как в системе</button><button class="btn" data-act="dl-dir">Изменить…</button></span></div>
           ${row('Убирать метки слежки из ссылок', 'utm_*, fbclid, gclid, yclid и другие: сайт не узнает, откуда вы пришли. Формы и кнопку «Назад» это не трогает.', toggle('data-bkey', 'strip_tracking'), 'data-kw="utm приватность трекинг метки слежка"')}
         </div>
@@ -432,6 +445,8 @@ function createPanels(ax) {
     $('#nothing').hidden = true;
     $('#sscroll').scrollTop = 0;
     if (s.id === 'extensions') syncExtensions(true);
+    if (s.id === 'privacy') ax.send({ cmd: 'privacy_snapshot' });
+    if (s.id === 'security' && ax.system().platform === 'windows') ax.send({ cmd: 'engine_status' });
   }
 
   // Поиск по настройкам: показываем подходящие строки из всех разделов.
@@ -469,6 +484,8 @@ function createPanels(ax) {
     if (built) {
       const sys = ax.system();
       const win = sys.platform === 'windows';
+      $('#engineHeading').hidden = !win;
+      $('#engineCard').hidden = !win;
       if (section === 'extensions') syncExtensions();
       syncHistoryNote();
       $('#instRow').hidden = !sys.can_install;
@@ -1020,6 +1037,19 @@ function createPanels(ax) {
       case 'downloads': ax.openDownloads(); break;
       case 'dl-dir': ax.send({ cmd: 'downloads_folder_pick' }); break;
       case 'dl-dir-reset': ax.send({ cmd: 'downloads_folder_reset' }); break;
+      case 'backup-export': ax.send({ cmd: 'export_backup' }); break;
+      case 'backup-restore':
+        if (window.confirm('Заменить текущие настройки, закладки и вкладки данными из копии? Astra перезапустится. Прежние данные сохранятся в before-restore.json. Открывайте только копии, которым доверяете.')) {
+          ax.send({ cmd: 'restore_backup' });
+        }
+        break;
+      case 'privacy-refresh': ax.send({ cmd: 'privacy_snapshot' }); break;
+      case 'engine-check': ax.send({ cmd: 'engine_status' }); break;
+      case 'engine-restart':
+        if (window.confirm('Перезапустить Astra, чтобы включить обновлённый WebView2? Обычные вкладки восстановятся.')) {
+          ax.send({ cmd: 'restart_for_engine' });
+        }
+        break;
       default: break;
     }
   }
@@ -1484,5 +1514,11 @@ function createPanels(ax) {
     return many;
   }
 
-  return { open, hide, leave, close, isOpen, sync, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onWallpaper };
+  function search(query) {
+    const field = $('#setFind');
+    field.value = query;
+    filter(query);
+    field.focus();
+  }
+  return { open, hide, leave, close, isOpen, sync, search, sections: SECTIONS, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onWallpaper };
 }
